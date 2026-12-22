@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, CheckCircle2, LayoutGrid, NotebookPen, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { CalendarDays, CheckCircle2, LayoutGrid, NotebookPen, SlidersHorizontal, Sparkles, Trophy } from 'lucide-react';
+import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -11,15 +12,25 @@ import {
   JournalData,
   LayoutConfig,
   StandaloneNote,
+  StreakReward,
   TabId,
 } from './types';
 import { THEMES } from './themes';
 import { createSampleJournal } from './sampleData';
 import { isEntryEmpty, toDateKey } from './utils';
+import { computeBadges, computeGlobalStats } from './badges';
 import { TodayView } from './components/TodayView';
 import { YearGridView } from './components/YearGridView';
 import { NotesView } from './components/NotesView';
+import { AwardsView } from './components/AwardsView';
 import { CustomizeView } from './components/CustomizeView';
+
+interface WidgetBridgePlugin {
+  updateWidget(options: { streak: number; loggedToday: boolean; subtitle: string }): Promise<void>;
+  requestPinWidget(): Promise<{ supported: boolean }>;
+}
+
+const WidgetBridge = registerPlugin<WidgetBridgePlugin>('WidgetBridge');
 
 const JOURNAL_KEY = 'pixel_diary_journal_v1';
 const LAYOUT_KEY = 'pixel_diary_layout_v1';
@@ -35,6 +46,7 @@ function loadJournal(): JournalData {
         labels: parsed.labels ?? [...DEFAULT_HABITS],
         days: parsed.days ?? {},
         standaloneNotes: parsed.standaloneNotes ?? [],
+        streakRewards: parsed.streakRewards ?? [],
       };
     }
   } catch {
@@ -46,6 +58,7 @@ function loadJournal(): JournalData {
     labels: [...DEFAULT_HABITS],
     days: {},
     standaloneNotes: [],
+    streakRewards: [],
   };
 }
 
@@ -81,6 +94,23 @@ export const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
   }, [layout]);
+
+  useEffect(() => {
+    const gStats = computeGlobalStats(activeJournal);
+    const nextReward = (activeJournal.streakRewards ?? []).find((r) => !r.claimedAt);
+    const nextBadge = computeBadges(gStats).find((b) => !b.unlocked);
+    const subtitle = nextReward
+      ? `${nextReward.icon} ${nextReward.title} (${Math.min(nextReward.targetDays, gStats.currentStreak)}/${nextReward.targetDays}d)`
+      : nextBadge
+      ? `Next badge: ${nextBadge.title} (${nextBadge.current}/${nextBadge.target})`
+      : 'All badges unlocked!';
+
+    WidgetBridge.updateWidget({
+      streak: gStats.currentStreak,
+      loggedToday: gStats.loggedToday,
+      subtitle,
+    }).catch(() => {});
+  }, [activeJournal]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -168,6 +198,46 @@ export const App: React.FC = () => {
       standaloneNotes: (prev.standaloneNotes ?? []).filter((n) => n.id !== id),
     }));
     showToast('Note deleted');
+  };
+
+  const handleAddReward = (reward: StreakReward) => {
+    mutateJournal((prev) => ({
+      ...prev,
+      streakRewards: [reward, ...(prev.streakRewards ?? [])],
+    }));
+    showToast('Streak reward added!');
+  };
+
+  const handleClaimReward = (id: string) => {
+    triggerHaptic();
+    mutateJournal((prev) => ({
+      ...prev,
+      streakRewards: (prev.streakRewards ?? []).map((r) =>
+        r.id === id ? { ...r, claimedAt: new Date().toISOString() } : r
+      ),
+    }));
+    showToast('Award claimed! 🎉');
+  };
+
+  const handleDeleteReward = (id: string) => {
+    mutateJournal((prev) => ({
+      ...prev,
+      streakRewards: (prev.streakRewards ?? []).filter((r) => r.id !== id),
+    }));
+    showToast('Reward removed');
+  };
+
+  const handlePinWidget = async () => {
+    try {
+      const res = await WidgetBridge.requestPinWidget();
+      if (res?.supported) {
+        showToast('Confirm widget placement on your home screen');
+      } else {
+        showToast('Long-press your home screen → Widgets → Pixel Diary');
+      }
+    } catch {
+      showToast('Long-press your Android home screen → Widgets → Pixel Diary');
+    }
   };
 
   const handleExportJson = async () => {
@@ -282,6 +352,7 @@ export const App: React.FC = () => {
             journal={activeJournal}
             onUpdateDay={handleUpdateDay}
             onClearDay={handleClearDay}
+            onOpenAwards={() => setTab('awards')}
             layout={layout}
             theme={theme}
             isSample={isSample}
@@ -315,6 +386,18 @@ export const App: React.FC = () => {
               setYear(Number(k.slice(0, 4)));
               setTab('today');
             }}
+            layout={layout}
+            theme={theme}
+          />
+        )}
+
+        {tab === 'awards' && (
+          <AwardsView
+            journal={activeJournal}
+            onAddReward={handleAddReward}
+            onClaimReward={handleClaimReward}
+            onDeleteReward={handleDeleteReward}
+            onPinWidget={handlePinWidget}
             layout={layout}
             theme={theme}
           />
@@ -362,8 +445,9 @@ export const App: React.FC = () => {
         {(
           [
             { id: 'today', label: 'Today', Icon: CheckCircle2 },
-            { id: 'year', label: 'Year Grid', Icon: LayoutGrid },
+            { id: 'year', label: 'Year', Icon: LayoutGrid },
             { id: 'notes', label: 'Notes', Icon: NotebookPen },
+            { id: 'awards', label: 'Awards', Icon: Trophy },
             { id: 'customize', label: 'Layout', Icon: SlidersHorizontal },
           ] as { id: TabId; label: string; Icon: typeof CalendarDays }[]
         ).map(({ id, label, Icon }) => {

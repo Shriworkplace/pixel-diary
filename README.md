@@ -1,17 +1,6 @@
 # Pixel Diary • Year in Pixels
 
-A private desktop & mobile journal. It works offline and starts with an empty calendar.
-
-## Android APK & Mobile Web App
-
-- **Direct APK Download (Android 8.0+):** [Download PixelDiary.apk](https://github.com/Shriworkplace/pixel-diary/raw/main/download/PixelDiary.apk)
-- **Mobile Web App & Download Page (GitHub Pages):** https://shriworkplace.github.io/pixel-diary/ (APK page at `/download/`)
-
-### Mobile Features
-- **Today Check-in:** Expressive mood faces, half-hour sleep stepper & presets, 1–5 energy/productivity ratings, 3 customizable habits, and daily notes with `#tags`.
-- **Notes Hub:** Standalone quick notes (pinned, tagged, color-tinted) plus a searchable Daily Notes timeline.
-- **Year in Pixels:** Classic `12 × 31` grid, Monthly Cards, or Compact Strips with streaks, average sleep, top mood, and mood mix.
-- **Layout Customizer:** Reorder or hide Today cards, switch themes (*Lavender*, *Midnight Pixel*, *Warm Paper*, *Sage Mist*), customize mood colors and habit names, and import/export `journal.json`.
+A private desktop journal written in Rust. It works offline and starts with an empty calendar.
 
 ## Open on Windows x64
 

@@ -37,8 +37,18 @@ export interface StandaloneNote {
   updatedAt: string; // ISO string
 }
 
+export interface StreakReward {
+  id: string;
+  title: string;
+  targetDays: number;
+  icon: string;
+  claimedAt: string | null;
+  createdAt: string;
+}
+
 export type TodaySectionId =
   | 'banner'
+  | 'streak'
   | 'mood'
   | 'sleep'
   | 'energy'
@@ -50,7 +60,7 @@ export type GridStyle = 'classic' | 'monthly' | 'compact';
 export type CellShape = 'rounded' | 'circle' | 'square';
 export type CellDensity = 'compact' | 'comfortable' | 'large';
 export type ThemeId = 'lavender' | 'midnight' | 'warm' | 'sage';
-export type TabId = 'today' | 'year' | 'notes' | 'customize';
+export type TabId = 'today' | 'year' | 'notes' | 'awards' | 'customize';
 
 export interface LayoutConfig {
   theme: ThemeId;
@@ -69,7 +79,7 @@ export interface LayoutConfig {
 export const DEFAULT_LAYOUT: LayoutConfig = {
   theme: 'lavender',
   accentColor: '#684DBE',
-  todayOrder: ['banner', 'mood', 'sleep', 'energy', 'productivity', 'habits', 'note'],
+  todayOrder: ['banner', 'streak', 'mood', 'sleep', 'energy', 'productivity', 'habits', 'note'],
   hiddenSections: [],
   gridStyle: 'classic',
   cellShape: 'rounded',
@@ -86,10 +96,12 @@ export interface JournalData {
   labels: [string, string, string];
   days: Record<string, DayEntry>; // key: YYYY-MM-DD
   standaloneNotes: StandaloneNote[];
+  streakRewards?: StreakReward[];
 }
 
 export const SECTION_META: Record<TodaySectionId, { label: string; description: string }> = {
   banner: { label: 'Pixel Landscape', description: 'Sunset banner & year progress' },
+  streak: { label: 'Streak & Reward Widget', description: 'Live streak, next badge & reward progress' },
   mood: { label: 'Mood Check-in', description: '5 expressive mood faces' },
   sleep: { label: 'Sleep Tracker', description: 'Half-hour sleep stepper & presets' },
   energy: { label: 'Energy Level', description: '1 to 5 energy rating' },

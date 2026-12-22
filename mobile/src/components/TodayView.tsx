@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Flame, Minus, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flame, Gift, Minus, Plus, RotateCcw, Sparkles, Trash2, Trophy } from 'lucide-react';
 import { DayEntry, JournalData, LayoutConfig, MOODS, TodaySectionId } from '../types';
 import { addDays, computeYearStats, emptyEntry, formatDisplayDate, formatSleep, isEntryEmpty, toDateKey } from '../utils';
+import { computeBadges, computeGlobalStats } from '../badges';
 import { MoodFace } from './MoodFace';
 import { PixelLandscape } from './PixelLandscape';
 import { ThemeTokens } from '../themes';
@@ -12,6 +13,7 @@ interface TodayViewProps {
   journal: JournalData;
   onUpdateDay: (key: string, entry: DayEntry) => void;
   onClearDay: (key: string) => void;
+  onOpenAwards?: () => void;
   layout: LayoutConfig;
   theme: ThemeTokens;
   isSample: boolean;
@@ -26,6 +28,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   journal,
   onUpdateDay,
   onClearDay,
+  onOpenAwards,
   layout,
   theme,
   isSample,
@@ -85,6 +88,76 @@ export const TodayView: React.FC<TodayViewProps> = ({
               )}
             </div>
           </div>
+        );
+      }
+
+      case 'streak': {
+        const gStats = computeGlobalStats(journal);
+        const nextReward = (journal.streakRewards ?? []).find((r) => !r.claimedAt);
+        const nextBadge = computeBadges(gStats).find((b) => !b.unlocked);
+        const target = nextReward ? nextReward.targetDays : nextBadge ? nextBadge.target : 7;
+        const current = nextReward
+          ? Math.min(target, gStats.currentStreak)
+          : nextBadge
+          ? nextBadge.current
+          : gStats.currentStreak;
+        const pct = Math.min(100, Math.round((current / Math.max(1, target)) * 100));
+        const readyToClaim = Boolean(nextReward && gStats.currentStreak >= nextReward.targetDays);
+
+        return (
+          <button
+            key={id}
+            type="button"
+            className="pd-card pd-streak-widget-card"
+            onClick={() => onOpenAwards?.()}
+          >
+            <div className="pd-row-between" style={{ width: '100%' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div className="pd-flame-sm" style={{ background: theme.pale }}>
+                  <Flame size={18} color={layout.accentColor} />
+                </div>
+                <div style={{ textAlign: 'left' }}>
+                  <div style={{ fontWeight: 700, fontSize: 15 }}>
+                    {gStats.currentStreak} day streak
+                  </div>
+                  <div className="pd-muted-xs">
+                    {nextReward
+                      ? `${nextReward.icon} ${nextReward.title} (${current}/${target}d)`
+                      : nextBadge
+                      ? `Next badge: ${nextBadge.title} (${current}/${target})`
+                      : 'All badges unlocked!'}
+                  </div>
+                </div>
+              </div>
+              <span
+                className="pd-chip pd-chip-sm"
+                style={{
+                  background: readyToClaim ? '#3CBF9D' : theme.pale,
+                  color: readyToClaim ? '#fff' : layout.accentColor,
+                  borderColor: 'transparent',
+                }}
+              >
+                {readyToClaim ? (
+                  <>
+                    <Gift size={12} /> Claim!
+                  </>
+                ) : (
+                  <>
+                    <Trophy size={12} /> Awards
+                  </>
+                )}
+              </span>
+            </div>
+            <div className="pd-reward-bar" style={{ marginTop: 10, width: '100%' }}>
+              <div
+                className="pd-reward-fill"
+                style={{
+                  width: `${pct}%`,
+                  background: readyToClaim ? '#3CBF9D' : layout.accentColor,
+                }}
+              />
+            </div>
+          </button>
         );
       }
 

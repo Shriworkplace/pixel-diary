@@ -1,4 +1,4 @@
-import { DEFAULT_HABITS, DEFAULT_PALETTE, JournalData, StandaloneNote } from './types';
+import { DEFAULT_HABITS, DEFAULT_PALETTE, JournalData, StandaloneNote, StreakReward } from './types';
 import { toDateKey } from './utils';
 
 const SAMPLE_SNIPPETS = [
@@ -77,11 +77,31 @@ export function createSampleJournal(year = new Date().getFullYear()): JournalDat
     },
   ];
 
+  const streakRewards: StreakReward[] = [
+    {
+      id: 'sample-reward-1',
+      title: 'Iced coffee & pastry treat',
+      targetDays: 7,
+      icon: '☕',
+      claimedAt: null,
+      createdAt: nowIso,
+    },
+    {
+      id: 'sample-reward-2',
+      title: 'Buy a new book from wishlist',
+      targetDays: 21,
+      icon: '📚',
+      claimedAt: null,
+      createdAt: nowIso,
+    },
+  ];
+
   return {
     version: 1,
     palette: [...DEFAULT_PALETTE],
     labels: [...DEFAULT_HABITS],
     days,
     standaloneNotes,
+    streakRewards,
   };
 }
