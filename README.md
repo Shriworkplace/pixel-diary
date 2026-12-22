@@ -1,8 +1,25 @@
 # Pixel Diary • Year in Pixels
 
-A private desktop journal written in Rust. It works offline and starts with an empty calendar.
+A private desktop & mobile journal. It works offline and starts with an empty calendar.
 
-## Open on Windows x64
+## Download for Android & Mobile Web
+
+- **Download Android APK (Android 8.0+):** [PixelDiary.apk](https://shriworkplace.github.io/pixel-diary/download/PixelDiary.apk) ([GitHub Raw Mirror](https://github.com/Shriworkplace/pixel-diary/raw/main/download/PixelDiary.apk))
+- **Phone Download Page:** https://shriworkplace.github.io/pixel-diary/download/
+- **Open Mobile Web App:** https://shriworkplace.github.io/pixel-diary/
+
+### Mobile App Features
+- **Today Check-in:** Mood faces, half-hour sleep stepper & presets, 1–5 energy/productivity ratings, 3 customizable habits, and daily notes with `#tags`.
+- **Android Home Screen Widgets (2 Styles):**
+  - **Streak & Mascot Widget:** Shows your live streak and switches between a cheerful mascot when today is logged and a worried, droopy mascot when your streak is incomplete.
+  - **Weekly Progress Widget:** Displays your `M T W T F S S` completed days for the current week (`X / 7 days`).
+- **Streak Rewards & Badges:** Create custom personal streak rewards, claim them when you hit your goal, and unlock 8 tiered milestone badges (*Bronze* to *Cosmic*).
+- **Daily Push Reminders:** Schedule local check-in notifications at your chosen time so you never break your streak.
+- **Notes Hub:** Standalone quick notes (pinned, tagged, color-tinted) plus a searchable Daily Notes timeline.
+- **Year in Pixels:** Classic `12 × 31` grid, Monthly Cards, or Compact Strips with streaks, average sleep, top mood, and mood mix.
+- **Layout Customizer:** Reorder or hide Today cards, switch themes (*Lavender*, *Midnight Pixel*, *Warm Paper*, *Sage Mist*), customize mood colors and habit names, and import/export `journal.json`.
+
+## Open on Windows x64 (Desktop)
 
 1. Extract the Windows ZIP into a folder. The program needs a graphics driver that supports OpenGL.
 2. Open `PixelDiary.exe` for the year, or `DailyWidget.cmd` to start directly in today's compact view. Rust is only needed if you want to compile the source.
