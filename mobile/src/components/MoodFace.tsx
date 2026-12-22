@@ -1,0 +1,50 @@
+import React from 'react';
+
+interface MoodFaceProps {
+  mood: number; // 0..4
+  color: string;
+  size?: number;
+}
+
+export const MoodFace: React.FC<MoodFaceProps> = ({ mood, color, size = 38 }) => {
+  const ink = '#2A2740';
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="none">
+      <circle cx="20" cy="20" r="18" fill={color} />
+      {mood === 0 ? (
+        <>
+          <path d="M11 16.5 L13.5 14 L16 16.5" stroke={ink} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M24 16.5 L26.5 14 L29 16.5" stroke={ink} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      ) : (
+        <>
+          <circle cx="14" cy="15.5" r="1.7" fill={ink} />
+          <circle cx="26" cy="15.5" r="1.7" fill={ink} />
+        </>
+      )}
+
+      {mood === 4 && (
+        <>
+          <path d="M11.5 11.5 L16 13" stroke={ink} strokeWidth="1.7" strokeLinecap="round" />
+          <path d="M28.5 11.5 L24 13" stroke={ink} strokeWidth="1.7" strokeLinecap="round" />
+        </>
+      )}
+
+      {mood === 0 && (
+        <path d="M13 22.5 Q20 29 27 22.5" stroke={ink} strokeWidth="2.2" strokeLinecap="round" fill="none" />
+      )}
+      {mood === 1 && (
+        <path d="M14 23 Q20 27.5 26 23" stroke={ink} strokeWidth="2.1" strokeLinecap="round" fill="none" />
+      )}
+      {mood === 2 && (
+        <line x1="14.5" y1="24.5" x2="25.5" y2="24.5" stroke={ink} strokeWidth="2.1" strokeLinecap="round" />
+      )}
+      {mood === 3 && (
+        <path d="M14.5 26 Q20 21.5 25.5 26" stroke={ink} strokeWidth="2.1" strokeLinecap="round" fill="none" />
+      )}
+      {mood === 4 && (
+        <path d="M14 27 Q20 21 26 27" stroke={ink} strokeWidth="2.2" strokeLinecap="round" fill="none" />
+      )}
+    </svg>
+  );
+};

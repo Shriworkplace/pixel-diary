@@ -1,0 +1,17 @@
+{
+  "name": "Pixel Diary • Year in Pixels",
+  "short_name": "Pixel Diary",
+  "description": "Private offline Year in Pixels mood, sleep, habits, and notes journal.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F7F7FC",
+  "theme_color": "#684DBE",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

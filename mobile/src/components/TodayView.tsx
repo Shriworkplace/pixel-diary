@@ -1,0 +1,422 @@
+import React, { useState } from 'react';
+import { ChevronLeft, ChevronRight, Flame, Minus, Plus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { DayEntry, JournalData, LayoutConfig, MOODS, TodaySectionId } from '../types';
+import { addDays, computeYearStats, emptyEntry, formatDisplayDate, formatSleep, isEntryEmpty, toDateKey } from '../utils';
+import { MoodFace } from './MoodFace';
+import { PixelLandscape } from './PixelLandscape';
+import { ThemeTokens } from '../themes';
+
+interface TodayViewProps {
+  dateKey: string;
+  onChangeDate: (key: string) => void;
+  journal: JournalData;
+  onUpdateDay: (key: string, entry: DayEntry) => void;
+  onClearDay: (key: string) => void;
+  layout: LayoutConfig;
+  theme: ThemeTokens;
+  isSample: boolean;
+  onHaptic?: () => void;
+}
+
+const QUICK_TAGS = ['gratitude', 'win', 'calm', 'idea', 'focus'];
+
+export const TodayView: React.FC<TodayViewProps> = ({
+  dateKey,
+  onChangeDate,
+  journal,
+  onUpdateDay,
+  onClearDay,
+  layout,
+  theme,
+  isSample,
+  onHaptic,
+}) => {
+  const [confirmClear, setConfirmClear] = useState(false);
+  const todayKey = toDateKey(new Date());
+  const isToday = dateKey === todayKey;
+  const entry = journal.days[dateKey] ?? emptyEntry();
+  const year = Number(dateKey.slice(0, 4));
+  const stats = computeYearStats(journal, year);
+
+  const patch = (partial: Partial<DayEntry>) => {
+    onHaptic?.();
+    onUpdateDay(dateKey, { ...entry, ...partial });
+  };
+
+  const toggleHabit = (idx: 0 | 1 | 2) => {
+    const next: [boolean, boolean, boolean] = [...entry.habits] as [boolean, boolean, boolean];
+    next[idx] = !next[idx];
+    patch({ habits: next });
+  };
+
+  const toggleTag = (tag: string) => {
+    const current = entry.tags ?? [];
+    const exists = current.includes(tag);
+    patch({ tags: exists ? current.filter((t) => t !== tag) : [...current, tag] });
+  };
+
+  const renderSection = (id: TodaySectionId) => {
+    if (layout.hiddenSections.includes(id)) return null;
+
+    switch (id) {
+      case 'banner': {
+        const pct = Math.min(100, Math.round((stats.loggedDays / stats.totalDays) * 100));
+        return (
+          <div key={id} className="pd-card pd-banner-card">
+            <PixelLandscape className="pd-banner-canvas" />
+            <div className="pd-banner-overlay">
+              <div>
+                <div className="pd-banner-year">{year}</div>
+                <div className="pd-banner-sub">
+                  {stats.loggedDays} of {stats.totalDays} days logged ({pct}%)
+                </div>
+                <div className="pd-progress-track">
+                  <div
+                    className="pd-progress-fill"
+                    style={{ width: `${pct}%`, background: layout.accentColor }}
+                  />
+                </div>
+              </div>
+              {stats.currentStreak > 0 && (
+                <div className="pd-streak-pill" style={{ background: theme.card, color: theme.ink }}>
+                  <Flame size={14} color={layout.accentColor} />
+                  <span>{stats.currentStreak}d streak</span>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      case 'mood':
+        return (
+          <div key={id} className="pd-card">
+            <div className="pd-section-title">How are you feeling?</div>
+            <div className="pd-mood-row">
+              {MOODS.map((label, idx) => {
+                const selected = entry.mood === idx;
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`pd-mood-btn ${selected ? 'is-selected' : ''}`}
+                    style={
+                      selected
+                        ? {
+                            borderColor: layout.accentColor,
+                            background: theme.pale,
+                          }
+                        : undefined
+                    }
+                    onClick={() => patch({ mood: selected ? null : idx })}
+                  >
+                    <MoodFace mood={idx} color={journal.palette[idx]} size={40} />
+                    <span
+                      className="pd-mood-label"
+                      style={{ color: selected ? layout.accentColor : theme.muted }}
+                    >
+                      {label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+
+      case 'sleep':
+        return (
+          <div key={id} className="pd-card">
+            <div className="pd-row-between">
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>Sleep</span>
+              <div className="pd-stepper">
+                <button
+                  type="button"
+                  className="pd-icon-btn"
+                  onClick={() => {
+                    const cur = entry.sleep ?? 16;
+                    patch({ sleep: Math.max(0, cur - 1) });
+                  }}
+                  aria-label="Decrease sleep"
+                >
+                  <Minus size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="pd-sleep-val"
+                  style={{ color: entry.sleep !== null ? layout.accentColor : theme.muted }}
+                  onClick={() => {
+                    if (entry.sleep === null) patch({ sleep: 16 });
+                    else patch({ sleep: null });
+                  }}
+                >
+                  {entry.sleep !== null ? formatSleep(entry.sleep) : 'Set hours'}
+                </button>
+                <button
+                  type="button"
+                  className="pd-icon-btn"
+                  onClick={() => {
+                    const cur = entry.sleep ?? 15;
+                    patch({ sleep: Math.min(48, cur + 1) });
+                  }}
+                  aria-label="Increase sleep"
+                >
+                  <Plus size={16} />
+                </button>
+              </div>
+            </div>
+            <div className="pd-chip-row">
+              {[12, 14, 15, 16, 18].map((halfH) => {
+                const active = entry.sleep === halfH;
+                return (
+                  <button
+                    key={halfH}
+                    type="button"
+                    className={`pd-chip ${active ? 'is-active' : ''}`}
+                    style={
+                      active
+                        ? { background: layout.accentColor, color: '#fff', borderColor: layout.accentColor }
+                        : undefined
+                    }
+                    onClick={() => patch({ sleep: active ? null : halfH })}
+                  >
+                    {formatSleep(halfH)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+
+      case 'energy':
+        return (
+          <div key={id} className="pd-card">
+            <div className="pd-row-between">
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>Energy</span>
+              <div className="pd-rating-row">
+                {[1, 2, 3, 4, 5].map((n) => {
+                  const active = entry.energy !== null && entry.energy >= n;
+                  const exact = entry.energy === n;
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      className="pd-rating-pill"
+                      style={{
+                        background: active ? layout.accentColor : theme.blank,
+                        color: active ? '#fff' : theme.muted,
+                      }}
+                      onClick={() => patch({ energy: exact ? null : n })}
+                    >
+                      {n}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+
+      case 'productivity':
+        return (
+          <div key={id} className="pd-card">
+            <div className="pd-row-between">
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>Productivity</span>
+              <div className="pd-rating-row">
+                {[1, 2, 3, 4, 5].map((n) => {
+                  const active = entry.productivity !== null && entry.productivity >= n;
+                  const exact = entry.productivity === n;
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      className="pd-rating-pill"
+                      style={{
+                        background: active ? layout.accentColor : theme.blank,
+                        color: active ? '#fff' : theme.muted,
+                      }}
+                      onClick={() => patch({ productivity: exact ? null : n })}
+                    >
+                      {n}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+
+      case 'habits': {
+        const doneCount = entry.habits.filter(Boolean).length;
+        return (
+          <div key={id} className="pd-card">
+            <div className="pd-row-between" style={{ marginBottom: 10 }}>
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>Daily habits</span>
+              <span className="pd-count-badge" style={{ color: layout.accentColor }}>
+                {doneCount} / 3
+              </span>
+            </div>
+            <div className="pd-habits-grid">
+              {journal.labels.map((label, idx) => {
+                const checked = entry.habits[idx];
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    className={`pd-habit-pill ${checked ? 'is-checked' : ''}`}
+                    style={
+                      checked
+                        ? {
+                            background: theme.pale,
+                            borderColor: layout.accentColor,
+                            color: theme.ink,
+                          }
+                        : undefined
+                    }
+                    onClick={() => toggleHabit(idx as 0 | 1 | 2)}
+                  >
+                    <span
+                      className="pd-checkbox"
+                      style={
+                        checked
+                          ? { background: layout.accentColor, borderColor: layout.accentColor }
+                          : undefined
+                      }
+                    >
+                      {checked ? '✓' : ''}
+                    </span>
+                    <span className="pd-habit-text">{label || `Habit ${idx + 1}`}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      }
+
+      case 'note':
+        return (
+          <div key={id} className="pd-card">
+            <div className="pd-row-between" style={{ marginBottom: 8 }}>
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>Daily note</span>
+              <span className="pd-muted-xs">{entry.note.length}/2000</span>
+            </div>
+            <textarea
+              className="pd-textarea"
+              rows={4}
+              maxLength={2000}
+              placeholder="Write a quick reflection, highlight, or thought for today..."
+              value={entry.note}
+              onChange={(e) => onUpdateDay(dateKey, { ...entry, note: e.target.value })}
+            />
+            <div className="pd-chip-row" style={{ marginTop: 10 }}>
+              {QUICK_TAGS.map((tag) => {
+                const active = (entry.tags ?? []).includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`pd-chip pd-chip-sm ${active ? 'is-active' : ''}`}
+                    style={
+                      active
+                        ? { background: theme.pale, color: layout.accentColor, borderColor: layout.accentColor }
+                        : undefined
+                    }
+                    onClick={() => toggleTag(tag)}
+                  >
+                    #{tag}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+    }
+  };
+
+  return (
+    <div className="pd-stack">
+      {/* Date Header */}
+      <div className="pd-card pd-date-header">
+        <div>
+          <div className="pd-date-title-row">
+            <h2 className="pd-date-heading">{isToday ? 'Today' : formatDisplayDate(dateKey).split(',')[0]}</h2>
+            {isSample && (
+              <span className="pd-sample-badge" style={{ background: theme.pale, color: layout.accentColor }}>
+                <Sparkles size={12} /> Sample
+              </span>
+            )}
+          </div>
+          <div className="pd-date-sub">{formatDisplayDate(dateKey)}</div>
+        </div>
+        <div className="pd-date-nav">
+          <button
+            type="button"
+            className="pd-icon-btn"
+            onClick={() => onChangeDate(addDays(dateKey, -1))}
+            aria-label="Previous day"
+          >
+            <ChevronLeft size={18} />
+          </button>
+          {!isToday && (
+            <button
+              type="button"
+              className="pd-today-jump"
+              style={{ background: theme.pale, color: layout.accentColor }}
+              onClick={() => onChangeDate(todayKey)}
+            >
+              Today
+            </button>
+          )}
+          <button
+            type="button"
+            className="pd-icon-btn"
+            onClick={() => onChangeDate(addDays(dateKey, 1))}
+            aria-label="Next day"
+          >
+            <ChevronRight size={18} />
+          </button>
+        </div>
+      </div>
+
+      {/* Dynamic Ordered Sections */}
+      {layout.todayOrder.map((id) => renderSection(id))}
+
+      {/* Footer Clear Action */}
+      {!isEntryEmpty(entry) && (
+        <div className="pd-footer-actions">
+          {!confirmClear ? (
+            <button
+              type="button"
+              className="pd-ghost-danger"
+              onClick={() => setConfirmClear(true)}
+            >
+              <Trash2 size={15} /> Clear day
+            </button>
+          ) : (
+            <div className="pd-confirm-row">
+              <span className="pd-muted-xs">Remove all data for this day?</span>
+              <button
+                type="button"
+                className="pd-btn-sm pd-btn-danger"
+                onClick={() => {
+                  onClearDay(dateKey);
+                  setConfirmClear(false);
+                }}
+              >
+                Confirm
+              </button>
+              <button
+                type="button"
+                className="pd-btn-sm"
+                onClick={() => setConfirmClear(false)}
+              >
+                <RotateCcw size={13} /> Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

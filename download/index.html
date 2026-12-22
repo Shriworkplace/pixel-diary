@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Download Pixel Diary APK • Android</title>
+    <style>
+      :root {
+        --bg: #f7f7fc;
+        --card: #ffffff;
+        --ink: #2a2740;
+        --muted: #6a697f;
+        --line: #e6e5ef;
+        --accent: #684dbe;
+        --pale: #f0ecfe;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 24px 16px 48px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        line-height: 1.5;
+      }
+      .wrap {
+        max-width: 480px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 20px;
+        box-shadow: 0 4px 16px rgba(24, 20, 48, 0.04);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .logo {
+        width: 44px;
+        height: 44px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+      }
+      .logo span { border-radius: 6px; }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+      }
+      .sub {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .dl-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        padding: 15px 18px;
+        margin-top: 16px;
+        border-radius: 14px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 16px;
+        font-weight: 700;
+        text-decoration: none;
+        box-shadow: 0 6px 18px rgba(104, 77, 190, 0.28);
+      }
+      .meta {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .features {
+        margin: 10px 0 0;
+        padding-left: 18px;
+        font-size: 14px;
+      }
+      .features li { margin-bottom: 6px; }
+      .steps {
+        margin: 10px 0 0;
+        padding-left: 18px;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      .steps li { margin-bottom: 6px; }
+      .qr-box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        text-align: center;
+      }
+      .url-pill {
+        background: var(--pale);
+        color: var(--accent);
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 700;
+        word-break: break-all;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <div class="brand">
+          <div class="logo">
+            <span style="background:#3CBF9D"></span>
+            <span style="background:#9BD47A"></span>
+            <span style="background:#FFCF62"></span>
+            <span style="background:#A58FE0"></span>
+          </div>
+          <div>
+            <h1>Pixel Diary</h1>
+            <div class="sub">Year in Pixels • Android App</div>
+          </div>
+        </div>
+
+        <a class="dl-btn" href="./PixelDiary.apk" download="PixelDiary.apk">
+          Download PixelDiary.apk
+        </a>
+
+        <div class="meta">
+          <span>Version 1.0.0</span>
+          <span>Offline • Private • Free</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong>What's inside</strong>
+        <ul class="features">
+          <li><strong>Today Check-in:</strong> Mood faces, sleep stepper, energy, productivity &amp; 3 daily habits.</li>
+          <li><strong>Notes Hub:</strong> Quick pinned notes with tags &amp; color tints, plus a searchable Daily Notes timeline.</li>
+          <li><strong>Year in Pixels:</strong> Classic 12×31 grid, Monthly Cards, or Compact Strips with streaks &amp; mood mix.</li>
+          <li><strong>Custom Layouts:</strong> Reorder or hide Today cards, switch themes (Lavender, Midnight, Warm, Sage), and customize mood colors.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <strong>How to install on your phone</strong>
+        <ol class="steps">
+          <li>Tap <strong>Download PixelDiary.apk</strong> above.</li>
+          <li>Open the downloaded file from your notification bar or Files app.</li>
+          <li>If Android asks, allow <em>Install unknown apps</em> for your browser, then tap <strong>Install</strong>.</li>
+        </ol>
+      </div>
+
+      <div class="card qr-box">
+        <div class="sub">Open this link on your phone (same Wi-Fi):</div>
+        <div class="url-pill" id="page-url"></div>
+      </div>
+    </div>
+
+    <script>
+      document.getElementById('page-url').textContent = window.location.href;
+    </script>
+  </body>
+</html>

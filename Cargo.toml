@@ -1,0 +1,21 @@
+[package]
+name = "pixel-diary"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.90"
+description = "A local Year in Pixels journal with a floating desktop widget"
+
+[dependencies]
+eframe = { version = "=0.31.1", default-features = false, features = ["glow", "x11", "wayland", "default_fonts"] }
+chrono = { version = "0.4", features = ["serde"] }
+directories = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+
+[profile.release]
+opt-level = 2
+strip = true
+
+[profile.dev]
+debug = 0

@@ -1,0 +1,395 @@
+import React, { useEffect, useState } from 'react';
+import { CalendarDays, CheckCircle2, LayoutGrid, NotebookPen, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { App as CapApp } from '@capacitor/app';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import {
+  DEFAULT_HABITS,
+  DEFAULT_LAYOUT,
+  DEFAULT_PALETTE,
+  DayEntry,
+  JournalData,
+  LayoutConfig,
+  StandaloneNote,
+  TabId,
+} from './types';
+import { THEMES } from './themes';
+import { createSampleJournal } from './sampleData';
+import { isEntryEmpty, toDateKey } from './utils';
+import { TodayView } from './components/TodayView';
+import { YearGridView } from './components/YearGridView';
+import { NotesView } from './components/NotesView';
+import { CustomizeView } from './components/CustomizeView';
+
+const JOURNAL_KEY = 'pixel_diary_journal_v1';
+const LAYOUT_KEY = 'pixel_diary_layout_v1';
+
+function loadJournal(): JournalData {
+  try {
+    const raw = localStorage.getItem(JOURNAL_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<JournalData>;
+      return {
+        version: 1,
+        palette: parsed.palette ?? [...DEFAULT_PALETTE],
+        labels: parsed.labels ?? [...DEFAULT_HABITS],
+        days: parsed.days ?? {},
+        standaloneNotes: parsed.standaloneNotes ?? [],
+      };
+    }
+  } catch {
+    // fallback
+  }
+  return {
+    version: 1,
+    palette: [...DEFAULT_PALETTE],
+    labels: [...DEFAULT_HABITS],
+    days: {},
+    standaloneNotes: [],
+  };
+}
+
+function loadLayout(): LayoutConfig {
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY);
+    if (raw) {
+      return { ...DEFAULT_LAYOUT, ...JSON.parse(raw) };
+    }
+  } catch {
+    // fallback
+  }
+  return { ...DEFAULT_LAYOUT };
+}
+
+export const App: React.FC = () => {
+  const [personalJournal, setPersonalJournal] = useState<JournalData>(loadJournal);
+  const [sampleJournal, setSampleJournal] = useState<JournalData | null>(null);
+  const [layout, setLayout] = useState<LayoutConfig>(loadLayout);
+  const [tab, setTab] = useState<TabId>(() => loadLayout().startTab);
+  const [dateKey, setDateKey] = useState<string>(() => toDateKey(new Date()));
+  const [year, setYear] = useState<number>(() => new Date().getFullYear());
+  const [toast, setToast] = useState<string | null>(null);
+
+  const isSample = sampleJournal !== null;
+  const activeJournal = sampleJournal ?? personalJournal;
+  const theme = THEMES[layout.theme] ?? THEMES.lavender;
+
+  useEffect(() => {
+    localStorage.setItem(JOURNAL_KEY, JSON.stringify(personalJournal));
+  }, [personalJournal]);
+
+  useEffect(() => {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  }, [layout]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--pd-bg', theme.bg);
+    root.style.setProperty('--pd-card', theme.card);
+    root.style.setProperty('--pd-card-alt', theme.cardAlt);
+    root.style.setProperty('--pd-ink', theme.ink);
+    root.style.setProperty('--pd-muted', theme.muted);
+    root.style.setProperty('--pd-line', theme.line);
+    root.style.setProperty('--pd-blank', theme.blank);
+    root.style.setProperty('--pd-pale', theme.pale);
+    root.style.setProperty('--pd-accent', layout.accentColor);
+
+    StatusBar.setStyle({ style: theme.isDark ? Style.Dark : Style.Light }).catch(() => {});
+    StatusBar.setBackgroundColor({ color: theme.bg }).catch(() => {});
+  }, [theme, layout.accentColor]);
+
+  useEffect(() => {
+    const listenerPromise = CapApp.addListener('backButton', () => {
+      if (tab !== 'today') {
+        setTab('today');
+      } else {
+        CapApp.minimizeApp().catch(() => {});
+      }
+    });
+    return () => {
+      listenerPromise.then((h) => h.remove()).catch(() => {});
+    };
+  }, [tab]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2600);
+  };
+
+  const triggerHaptic = () => {
+    Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+  };
+
+  const mutateJournal = (updater: (prev: JournalData) => JournalData) => {
+    if (isSample) {
+      setSampleJournal((prev) => (prev ? updater(prev) : prev));
+    } else {
+      setPersonalJournal((prev) => updater(prev));
+    }
+  };
+
+  const handleUpdateDay = (key: string, entry: DayEntry) => {
+    mutateJournal((prev) => {
+      const nextDays = { ...prev.days };
+      if (isEntryEmpty(entry)) {
+        delete nextDays[key];
+      } else {
+        nextDays[key] = entry;
+      }
+      return { ...prev, days: nextDays };
+    });
+  };
+
+  const handleClearDay = (key: string) => {
+    mutateJournal((prev) => {
+      const nextDays = { ...prev.days };
+      delete nextDays[key];
+      return { ...prev, days: nextDays };
+    });
+    showToast('Day cleared');
+  };
+
+  const handleSaveNote = (note: StandaloneNote) => {
+    mutateJournal((prev) => {
+      const existing = prev.standaloneNotes ?? [];
+      const idx = existing.findIndex((n) => n.id === note.id);
+      const nextNotes =
+        idx >= 0
+          ? existing.map((n) => (n.id === note.id ? note : n))
+          : [note, ...existing];
+      return { ...prev, standaloneNotes: nextNotes };
+    });
+    showToast('Note saved');
+  };
+
+  const handleDeleteNote = (id: string) => {
+    mutateJournal((prev) => ({
+      ...prev,
+      standaloneNotes: (prev.standaloneNotes ?? []).filter((n) => n.id !== id),
+    }));
+    showToast('Note deleted');
+  };
+
+  const handleExportJson = async () => {
+    const json = JSON.stringify(activeJournal, null, 2);
+    const filename = `pixel-diary-${toDateKey(new Date())}.json`;
+
+    try {
+      const file = new File([json], filename, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: 'Pixel Diary Backup',
+          files: [file],
+        });
+        showToast('Backup shared');
+        return;
+      }
+    } catch {
+      // fall through to download / clipboard
+    }
+
+    try {
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup downloaded');
+    } catch {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(json).catch(() => {});
+        showToast('Backup JSON copied to clipboard');
+      }
+    }
+  };
+
+  const handleImportJson = (text: string) => {
+    try {
+      const parsed = JSON.parse(text) as Partial<JournalData>;
+      if (!parsed.days || typeof parsed.days !== 'object') {
+        showToast('Invalid journal JSON file');
+        return;
+      }
+      setSampleJournal(null);
+      setPersonalJournal({
+        version: 1,
+        palette: parsed.palette ?? [...DEFAULT_PALETTE],
+        labels: parsed.labels ?? [...DEFAULT_HABITS],
+        days: parsed.days,
+        standaloneNotes: parsed.standaloneNotes ?? [],
+      });
+      showToast('Journal imported!');
+    } catch {
+      showToast('Could not parse JSON file');
+    }
+  };
+
+  return (
+    <div className="pd-app">
+      {/* Top App Bar */}
+      <header className="pd-topbar">
+        <div className="pd-brand">
+          <div className="pd-logo-grid">
+            <span style={{ background: activeJournal.palette[0] }} />
+            <span style={{ background: activeJournal.palette[1] }} />
+            <span style={{ background: activeJournal.palette[2] }} />
+            <span style={{ background: activeJournal.palette[4] }} />
+          </div>
+          <div>
+            <div className="pd-app-title">Pixel Diary</div>
+            {!layout.compactHeader && (
+              <div className="pd-app-sub">Year in Pixels</div>
+            )}
+          </div>
+        </div>
+
+        <div className="pd-topbar-actions">
+          <button
+            type="button"
+            className="pd-pill-btn"
+            style={
+              isSample
+                ? { background: theme.pale, color: layout.accentColor, borderColor: layout.accentColor }
+                : undefined
+            }
+            onClick={() => {
+              if (isSample) {
+                setSampleJournal(null);
+                showToast('Returned to personal journal');
+              } else {
+                setSampleJournal(createSampleJournal(year));
+                showToast('Sample year loaded (temporary)');
+              }
+            }}
+          >
+            <Sparkles size={14} />
+            <span>{isSample ? 'Exit Sample' : 'Sample'}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Scrollable Content */}
+      <main className="pd-main">
+        {tab === 'today' && (
+          <TodayView
+            dateKey={dateKey}
+            onChangeDate={(k) => {
+              setDateKey(k);
+              setYear(Number(k.slice(0, 4)));
+            }}
+            journal={activeJournal}
+            onUpdateDay={handleUpdateDay}
+            onClearDay={handleClearDay}
+            layout={layout}
+            theme={theme}
+            isSample={isSample}
+            onHaptic={triggerHaptic}
+          />
+        )}
+
+        {tab === 'year' && (
+          <YearGridView
+            year={year}
+            onChangeYear={setYear}
+            selectedDateKey={dateKey}
+            onSelectDay={(k) => {
+              triggerHaptic();
+              setDateKey(k);
+              setTab('today');
+            }}
+            journal={activeJournal}
+            layout={layout}
+            theme={theme}
+          />
+        )}
+
+        {tab === 'notes' && (
+          <NotesView
+            journal={activeJournal}
+            onSaveNote={handleSaveNote}
+            onDeleteNote={handleDeleteNote}
+            onOpenDay={(k) => {
+              setDateKey(k);
+              setYear(Number(k.slice(0, 4)));
+              setTab('today');
+            }}
+            layout={layout}
+            theme={theme}
+          />
+        )}
+
+        {tab === 'customize' && (
+          <CustomizeView
+            layout={layout}
+            onChangeLayout={setLayout}
+            journal={activeJournal}
+            onUpdatePalette={(idx, hex) =>
+              mutateJournal((prev) => {
+                const next = [...prev.palette] as [string, string, string, string, string];
+                next[idx] = hex;
+                return { ...prev, palette: next };
+              })
+            }
+            onUpdateHabitLabel={(idx, label) =>
+              mutateJournal((prev) => {
+                const next = [...prev.labels] as [string, string, string];
+                next[idx] = label;
+                return { ...prev, labels: next };
+              })
+            }
+            isSample={isSample}
+            onToggleSample={() => {
+              if (isSample) {
+                setSampleJournal(null);
+              } else {
+                setSampleJournal(createSampleJournal(year));
+              }
+            }}
+            onExportJson={handleExportJson}
+            onImportJson={handleImportJson}
+            theme={theme}
+          />
+        )}
+      </main>
+
+      {/* Toast Notification */}
+      {toast && <div className="pd-toast">{toast}</div>}
+
+      {/* Bottom Navigation Bar */}
+      <nav className="pd-bottom-nav">
+        {(
+          [
+            { id: 'today', label: 'Today', Icon: CheckCircle2 },
+            { id: 'year', label: 'Year Grid', Icon: LayoutGrid },
+            { id: 'notes', label: 'Notes', Icon: NotebookPen },
+            { id: 'customize', label: 'Layout', Icon: SlidersHorizontal },
+          ] as { id: TabId; label: string; Icon: typeof CalendarDays }[]
+        ).map(({ id, label, Icon }) => {
+          const active = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              className={`pd-nav-item ${active ? 'is-active' : ''}`}
+              style={{ color: active ? layout.accentColor : theme.muted }}
+              onClick={() => {
+                triggerHaptic();
+                setTab(id);
+              }}
+            >
+              <span
+                className="pd-nav-pill"
+                style={active ? { background: theme.pale } : undefined}
+              >
+                <Icon size={20} />
+              </span>
+              <span className="pd-nav-label">{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+};
