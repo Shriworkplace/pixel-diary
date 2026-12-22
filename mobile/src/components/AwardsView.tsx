@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Award,
+  Check,
   CheckCircle2,
   Crown,
   Flame,
@@ -20,6 +21,7 @@ import {
 import { JournalData, LayoutConfig, StreakReward } from '../types';
 import { BadgeDef, computeBadges, computeGlobalStats, TIER_STYLES } from '../badges';
 import { ThemeTokens } from '../themes';
+import { REWARD_ICON_KEYS, RewardIcon } from './RewardIcon';
 
 interface AwardsViewProps {
   journal: JournalData;
@@ -30,8 +32,6 @@ interface AwardsViewProps {
   layout: LayoutConfig;
   theme: ThemeTokens;
 }
-
-const REWARD_ICONS = ['☕', '📚', '🎬', '🎮', '🍕', '🎁', '🏆', '🌿'];
 
 const BadgeEmblem: React.FC<{ badge: BadgeDef }> = ({ badge }) => {
   const tier = TIER_STYLES[badge.tier];
@@ -77,7 +77,7 @@ export const AwardsView: React.FC<AwardsViewProps> = ({
   const [showAdd, setShowAdd] = useState(false);
   const [title, setTitle] = useState('');
   const [targetDays, setTargetDays] = useState(7);
-  const [icon, setIcon] = useState('☕');
+  const [icon, setIcon] = useState<string>('coffee');
 
   const stats = computeGlobalStats(journal);
   const badges = computeBadges(stats);
@@ -114,7 +114,7 @@ export const AwardsView: React.FC<AwardsViewProps> = ({
             <div>
               <div className="pd-streak-big">{stats.currentStreak} day streak</div>
               <div className="pd-muted-xs">
-                {stats.loggedToday ? 'Today is logged ✓' : 'Log today to keep your streak alive'}
+                {stats.loggedToday ? 'Today is logged' : 'Log today to keep your streak alive'}
               </div>
             </div>
           </div>
@@ -174,15 +174,15 @@ export const AwardsView: React.FC<AwardsViewProps> = ({
           <form className="pd-reward-form" style={{ background: theme.cardAlt }} onSubmit={handleCreate}>
             <div className="pd-muted-xs" style={{ marginBottom: 6 }}>Choose reward icon</div>
             <div className="pd-emoji-row">
-              {REWARD_ICONS.map((em) => (
+              {REWARD_ICON_KEYS.map((key) => (
                 <button
-                  key={em}
+                  key={key}
                   type="button"
-                  className={`pd-emoji-btn ${icon === em ? 'is-selected' : ''}`}
-                  style={icon === em ? { borderColor: layout.accentColor, background: theme.pale } : undefined}
-                  onClick={() => setIcon(em)}
+                  className={`pd-emoji-btn ${icon === key ? 'is-selected' : ''}`}
+                  style={icon === key ? { borderColor: layout.accentColor, background: theme.pale } : undefined}
+                  onClick={() => setIcon(key)}
                 >
-                  {em}
+                  <RewardIcon name={key} size={18} color={icon === key ? layout.accentColor : theme.ink} />
                 </button>
               ))}
             </div>
@@ -233,7 +233,9 @@ export const AwardsView: React.FC<AwardsViewProps> = ({
             const ready = stats.currentStreak >= r.targetDays;
             return (
               <div key={r.id} className="pd-reward-item" style={{ background: theme.cardAlt }}>
-                <div className="pd-reward-icon">{r.icon}</div>
+                <div className="pd-reward-icon">
+                  <RewardIcon name={r.icon} size={20} color={layout.accentColor} />
+                </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="pd-row-between">
                     <span className="pd-order-title">{r.title}</span>
@@ -281,7 +283,9 @@ export const AwardsView: React.FC<AwardsViewProps> = ({
                   className="pd-chip pd-chip-sm"
                   style={{ background: theme.pale, color: layout.accentColor, borderColor: layout.accentColor }}
                 >
-                  {r.icon} {r.title} ✓
+                  <RewardIcon name={r.icon} size={12} color={layout.accentColor} />
+                  <span>{r.title}</span>
+                  <Check size={12} />
                 </span>
               ))}
             </div>
@@ -328,7 +332,7 @@ export const AwardsView: React.FC<AwardsViewProps> = ({
                     />
                   </div>
                   <span className="pd-muted-xs" style={{ fontSize: 10.5 }}>
-                    {b.unlocked ? 'Unlocked ✓' : `${b.current} / ${b.target}`}
+                    {b.unlocked ? 'Unlocked' : `${b.current} / ${b.target}`}
                   </span>
                 </div>
               </div>

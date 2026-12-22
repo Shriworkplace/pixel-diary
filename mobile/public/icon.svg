@@ -1,7 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-  <rect width="108" height="108" rx="24" fill="#F7F7FC"/>
-  <rect x="20" y="20" width="30" height="30" rx="7" fill="#3CBF9D"/>
-  <rect x="58" y="20" width="30" height="30" rx="7" fill="#9BD47A"/>
-  <rect x="20" y="58" width="30" height="30" rx="7" fill="#FFCF62"/>
-  <rect x="58" y="58" width="30" height="30" rx="7" fill="#A58FE0"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#684DBE" />
+      <stop offset="100%" stop-color="#432C94" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="36" height="36" rx="10" fill="url(#g)" />
+  <path d="M27 2 H32 V10 L29.5 8 L27 10 Z" fill="#FFCF62" />
+  <rect x="9" y="13" width="6" height="6" rx="1.8" fill="#3CBF9D" />
+  <rect x="17" y="13" width="6" height="6" rx="1.8" fill="#9BD47A" />
+  <rect x="25" y="13" width="6" height="6" rx="1.8" fill="#FFCF62" />
+  <rect x="9" y="22" width="6" height="6" rx="1.8" fill="#A58FE0" />
+  <rect x="17" y="22" width="6" height="6" rx="1.8" fill="#FF9179" />
+  <rect x="25" y="22" width="6" height="6" rx="1.8" fill="#FFFFFF" fill-opacity="0.92" />
 </svg>

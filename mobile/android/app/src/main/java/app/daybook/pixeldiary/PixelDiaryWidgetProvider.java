@@ -37,7 +37,7 @@ public class PixelDiaryWidgetProvider extends AppWidgetProvider {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_pixel_diary);
         views.setTextViewText(R.id.widget_streak, streak + " day streak");
         views.setTextViewText(R.id.widget_subtitle, subtitle);
-        views.setTextViewText(R.id.widget_status, loggedToday ? "Logged ✓" : "Check in");
+        views.setTextViewText(R.id.widget_status, loggedToday ? "Logged" : "Check in");
 
         Intent intent = new Intent(context, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);

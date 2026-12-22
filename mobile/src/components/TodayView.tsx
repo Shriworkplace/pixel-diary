@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Flame, Gift, Minus, Plus, RotateCcw, Sparkles, Trash2, Trophy } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Flame, Gift, Minus, Plus, RotateCcw, Trash2, Trophy } from 'lucide-react';
 import { DayEntry, JournalData, LayoutConfig, MOODS, TodaySectionId } from '../types';
 import { addDays, computeYearStats, emptyEntry, formatDisplayDate, formatSleep, isEntryEmpty, toDateKey } from '../utils';
 import { computeBadges, computeGlobalStats } from '../badges';
 import { MoodFace } from './MoodFace';
 import { PixelLandscape } from './PixelLandscape';
+import { RewardIcon } from './RewardIcon';
 import { ThemeTokens } from '../themes';
 
 interface TodayViewProps {
@@ -16,7 +17,6 @@ interface TodayViewProps {
   onOpenAwards?: () => void;
   layout: LayoutConfig;
   theme: ThemeTokens;
-  isSample: boolean;
   onHaptic?: () => void;
 }
 
@@ -31,7 +31,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onOpenAwards,
   layout,
   theme,
-  isSample,
   onHaptic,
 }) => {
   const [confirmClear, setConfirmClear] = useState(false);
@@ -120,12 +119,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   <div style={{ fontWeight: 700, fontSize: 15 }}>
                     {gStats.currentStreak} day streak
                   </div>
-                  <div className="pd-muted-xs">
-                    {nextReward
-                      ? `${nextReward.icon} ${nextReward.title} (${current}/${target}d)`
-                      : nextBadge
-                      ? `Next badge: ${nextBadge.title} (${current}/${target})`
-                      : 'All badges unlocked!'}
+                  <div className="pd-muted-xs" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    {nextReward ? (
+                      <>
+                        <RewardIcon name={nextReward.icon} size={12} color={layout.accentColor} />
+                        <span>{nextReward.title} ({current}/{target}d)</span>
+                      </>
+                    ) : nextBadge ? (
+                      <span>Next badge: {nextBadge.title} ({current}/{target})</span>
+                    ) : (
+                      <span>All badges unlocked!</span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -356,7 +360,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                           : undefined
                       }
                     >
-                      {checked ? '✓' : ''}
+                      {checked ? <Check size={12} strokeWidth={3} /> : null}
                     </span>
                     <span className="pd-habit-text">{label || `Habit ${idx + 1}`}</span>
                   </button>
@@ -414,11 +418,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
         <div>
           <div className="pd-date-title-row">
             <h2 className="pd-date-heading">{isToday ? 'Today' : formatDisplayDate(dateKey).split(',')[0]}</h2>
-            {isSample && (
-              <span className="pd-sample-badge" style={{ background: theme.pale, color: layout.accentColor }}>
-                <Sparkles size={12} /> Sample
-              </span>
-            )}
           </div>
           <div className="pd-date-sub">{formatDisplayDate(dateKey)}</div>
         </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, CheckCircle2, LayoutGrid, NotebookPen, SlidersHorizontal, Sparkles, Trophy } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Flame, LayoutGrid, NotebookPen, SlidersHorizontal, Trophy } from 'lucide-react';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
@@ -16,9 +16,9 @@ import {
   TabId,
 } from './types';
 import { THEMES } from './themes';
-import { createSampleJournal } from './sampleData';
 import { isEntryEmpty, toDateKey } from './utils';
 import { computeBadges, computeGlobalStats } from './badges';
+import { AppLogo } from './components/AppLogo';
 import { TodayView } from './components/TodayView';
 import { YearGridView } from './components/YearGridView';
 import { NotesView } from './components/NotesView';
@@ -76,15 +76,13 @@ function loadLayout(): LayoutConfig {
 
 export const App: React.FC = () => {
   const [personalJournal, setPersonalJournal] = useState<JournalData>(loadJournal);
-  const [sampleJournal, setSampleJournal] = useState<JournalData | null>(null);
   const [layout, setLayout] = useState<LayoutConfig>(loadLayout);
   const [tab, setTab] = useState<TabId>(() => loadLayout().startTab);
   const [dateKey, setDateKey] = useState<string>(() => toDateKey(new Date()));
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
   const [toast, setToast] = useState<string | null>(null);
 
-  const isSample = sampleJournal !== null;
-  const activeJournal = sampleJournal ?? personalJournal;
+  const activeJournal = personalJournal;
   const theme = THEMES[layout.theme] ?? THEMES.lavender;
 
   useEffect(() => {
@@ -100,7 +98,7 @@ export const App: React.FC = () => {
     const nextReward = (activeJournal.streakRewards ?? []).find((r) => !r.claimedAt);
     const nextBadge = computeBadges(gStats).find((b) => !b.unlocked);
     const subtitle = nextReward
-      ? `${nextReward.icon} ${nextReward.title} (${Math.min(nextReward.targetDays, gStats.currentStreak)}/${nextReward.targetDays}d)`
+      ? `${nextReward.title} (${Math.min(nextReward.targetDays, gStats.currentStreak)}/${nextReward.targetDays}d)`
       : nextBadge
       ? `Next badge: ${nextBadge.title} (${nextBadge.current}/${nextBadge.target})`
       : 'All badges unlocked!';
@@ -151,11 +149,7 @@ export const App: React.FC = () => {
   };
 
   const mutateJournal = (updater: (prev: JournalData) => JournalData) => {
-    if (isSample) {
-      setSampleJournal((prev) => (prev ? updater(prev) : prev));
-    } else {
-      setPersonalJournal((prev) => updater(prev));
-    }
+    setPersonalJournal((prev) => updater(prev));
   };
 
   const handleUpdateDay = (key: string, entry: DayEntry) => {
@@ -216,7 +210,7 @@ export const App: React.FC = () => {
         r.id === id ? { ...r, claimedAt: new Date().toISOString() } : r
       ),
     }));
-    showToast('Award claimed! 🎉');
+    showToast('Award claimed!');
   };
 
   const handleDeleteReward = (id: string) => {
@@ -282,13 +276,13 @@ export const App: React.FC = () => {
         showToast('Invalid journal JSON file');
         return;
       }
-      setSampleJournal(null);
       setPersonalJournal({
         version: 1,
         palette: parsed.palette ?? [...DEFAULT_PALETTE],
         labels: parsed.labels ?? [...DEFAULT_HABITS],
         days: parsed.days,
         standaloneNotes: parsed.standaloneNotes ?? [],
+        streakRewards: parsed.streakRewards ?? [],
       });
       showToast('Journal imported!');
     } catch {
@@ -301,12 +295,7 @@ export const App: React.FC = () => {
       {/* Top App Bar */}
       <header className="pd-topbar">
         <div className="pd-brand">
-          <div className="pd-logo-grid">
-            <span style={{ background: activeJournal.palette[0] }} />
-            <span style={{ background: activeJournal.palette[1] }} />
-            <span style={{ background: activeJournal.palette[2] }} />
-            <span style={{ background: activeJournal.palette[4] }} />
-          </div>
+          <AppLogo size={32} />
           <div>
             <div className="pd-app-title">Pixel Diary</div>
             {!layout.compactHeader && (
@@ -319,23 +308,11 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="pd-pill-btn"
-            style={
-              isSample
-                ? { background: theme.pale, color: layout.accentColor, borderColor: layout.accentColor }
-                : undefined
-            }
-            onClick={() => {
-              if (isSample) {
-                setSampleJournal(null);
-                showToast('Returned to personal journal');
-              } else {
-                setSampleJournal(createSampleJournal(year));
-                showToast('Sample year loaded (temporary)');
-              }
-            }}
+            style={{ background: theme.pale, color: layout.accentColor, borderColor: 'transparent' }}
+            onClick={() => setTab('awards')}
           >
-            <Sparkles size={14} />
-            <span>{isSample ? 'Exit Sample' : 'Sample'}</span>
+            <Flame size={14} />
+            <span>{computeGlobalStats(activeJournal).currentStreak}d</span>
           </button>
         </div>
       </header>
@@ -355,7 +332,6 @@ export const App: React.FC = () => {
             onOpenAwards={() => setTab('awards')}
             layout={layout}
             theme={theme}
-            isSample={isSample}
             onHaptic={triggerHaptic}
           />
         )}
@@ -422,14 +398,6 @@ export const App: React.FC = () => {
                 return { ...prev, labels: next };
               })
             }
-            isSample={isSample}
-            onToggleSample={() => {
-              if (isSample) {
-                setSampleJournal(null);
-              } else {
-                setSampleJournal(createSampleJournal(year));
-              }
-            }}
             onExportJson={handleExportJson}
             onImportJson={handleImportJson}
             theme={theme}

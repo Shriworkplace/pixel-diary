@@ -6,7 +6,6 @@ import {
   Eye,
   EyeOff,
   RotateCcw,
-  Sparkles,
   Upload,
 } from 'lucide-react';
 import {
@@ -29,8 +28,6 @@ interface CustomizeViewProps {
   journal: JournalData;
   onUpdatePalette: (idx: number, hex: string) => void;
   onUpdateHabitLabel: (idx: number, label: string) => void;
-  isSample: boolean;
-  onToggleSample: () => void;
   onExportJson: () => void;
   onImportJson: (text: string) => void;
   theme: ThemeTokens;
@@ -42,8 +39,6 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
   journal,
   onUpdatePalette,
   onUpdateHabitLabel,
-  isSample,
-  onToggleSample,
   onExportJson,
   onImportJson,
   theme,
@@ -320,24 +315,10 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
         </div>
       </div>
 
-      {/* Data, Sample Mode & Reset */}
+      {/* Data & Reset */}
       <div className="pd-card">
-        <div className="pd-section-title">Journal Data & Backup</div>
+        <div className="pd-section-title">Journal Data &amp; Backup</div>
         <div className="pd-actions-grid">
-          <button
-            type="button"
-            className="pd-action-btn"
-            style={
-              isSample
-                ? { background: theme.pale, color: layout.accentColor, borderColor: layout.accentColor }
-                : undefined
-            }
-            onClick={onToggleSample}
-          >
-            <Sparkles size={16} />
-            <span>{isSample ? 'Exit Sample Journal' : 'Try Sample Year'}</span>
-          </button>
-
           <button type="button" className="pd-action-btn" onClick={onExportJson}>
             <Download size={16} />
             <span>Export JSON Backup</span>
