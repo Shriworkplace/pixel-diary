@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Flame, Gift, Minus, Plus, RotateCcw, Trash2, Trophy } from 'lucide-react';
 import { DayEntry, JournalData, LayoutConfig, MOODS, TodaySectionId } from '../types';
 import { addDays, computeYearStats, emptyEntry, formatDisplayDate, formatSleep, isEntryEmpty, toDateKey } from '../utils';
-import { computeBadges, computeGlobalStats } from '../badges';
+import { computeBadges, computeGlobalStats, getCurrentWeekDays } from '../badges';
 import { MoodFace } from './MoodFace';
 import { PixelLandscape } from './PixelLandscape';
 import { RewardIcon } from './RewardIcon';
+import { StreakMascot } from './StreakMascot';
 import { ThemeTokens } from '../themes';
 
 interface TodayViewProps {
@@ -92,6 +93,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       case 'streak': {
         const gStats = computeGlobalStats(journal);
+        const weekDays = getCurrentWeekDays(journal);
+        const weekCompleted = weekDays.filter((d) => d.completed).length;
         const nextReward = (journal.streakRewards ?? []).find((r) => !r.claimedAt);
         const nextBadge = computeBadges(gStats).find((b) => !b.unlocked);
         const target = nextReward ? nextReward.targetDays : nextBadge ? nextBadge.target : 7;
@@ -102,56 +105,94 @@ export const TodayView: React.FC<TodayViewProps> = ({
           : gStats.currentStreak;
         const pct = Math.min(100, Math.round((current / Math.max(1, target)) * 100));
         const readyToClaim = Boolean(nextReward && gStats.currentStreak >= nextReward.targetDays);
+        const showMascot = layout.streakWidgetStyle !== 'weekly';
+        const showWeekly = layout.streakWidgetStyle !== 'mascot';
 
         return (
           <button
             key={id}
             type="button"
-            className="pd-card pd-streak-widget-card"
+            className={`pd-card pd-streak-widget-card ${!gStats.loggedToday ? 'is-incomplete' : ''}`}
             onClick={() => onOpenAwards?.()}
           >
-            <div className="pd-row-between" style={{ width: '100%' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div className="pd-flame-sm" style={{ background: theme.pale }}>
-                  <Flame size={18} color={layout.accentColor} />
+            {showMascot && (
+              <div className="pd-row-between" style={{ width: '100%' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <StreakMascot loggedToday={gStats.loggedToday} streak={gStats.currentStreak} size={42} />
+                  <div style={{ textAlign: 'left' }}>
+                    <div style={{ fontWeight: 700, fontSize: 15 }}>
+                      {gStats.loggedToday
+                        ? `${gStats.currentStreak} day streak`
+                        : gStats.currentStreak > 0
+                        ? `${gStats.currentStreak}d streak at risk`
+                        : 'Streak incomplete today'}
+                    </div>
+                    <div className="pd-muted-xs" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      {nextReward ? (
+                        <>
+                          <RewardIcon name={nextReward.icon} size={12} color={layout.accentColor} />
+                          <span>{nextReward.title} ({current}/{target}d)</span>
+                        </>
+                      ) : nextBadge ? (
+                        <span>Next badge: {nextBadge.title} ({current}/{target})</span>
+                      ) : (
+                        <span>All badges unlocked!</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontWeight: 700, fontSize: 15 }}>
-                    {gStats.currentStreak} day streak
-                  </div>
-                  <div className="pd-muted-xs" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    {nextReward ? (
-                      <>
-                        <RewardIcon name={nextReward.icon} size={12} color={layout.accentColor} />
-                        <span>{nextReward.title} ({current}/{target}d)</span>
-                      </>
-                    ) : nextBadge ? (
-                      <span>Next badge: {nextBadge.title} ({current}/{target})</span>
-                    ) : (
-                      <span>All badges unlocked!</span>
-                    )}
-                  </div>
+                <span
+                  className="pd-chip pd-chip-sm"
+                  style={{
+                    background: readyToClaim ? '#3CBF9D' : !gStats.loggedToday ? '#FF9179' : theme.pale,
+                    color: readyToClaim || !gStats.loggedToday ? '#fff' : layout.accentColor,
+                    borderColor: 'transparent',
+                  }}
+                >
+                  {readyToClaim ? (
+                    <>
+                      <Gift size={12} /> Claim!
+                    </>
+                  ) : !gStats.loggedToday ? (
+                    <>
+                      <Flame size={12} /> Save it
+                    </>
+                  ) : (
+                    <>
+                      <Trophy size={12} /> Awards
+                    </>
+                  )}
+                </span>
+              </div>
+            )}
+
+            {showWeekly && (
+              <div className="pd-weekly-strip" style={{ marginTop: showMascot ? 12 : 0 }}>
+                <div className="pd-row-between" style={{ marginBottom: 8 }}>
+                  <span className="pd-muted-xs" style={{ fontWeight: 700 }}>This week</span>
+                  <span className="pd-muted-xs" style={{ color: layout.accentColor, fontWeight: 700 }}>
+                    {weekCompleted} / 7 days
+                  </span>
+                </div>
+                <div className="pd-week-days-row">
+                  {weekDays.map((wd) => (
+                    <div key={wd.dateKey} className="pd-week-day-col">
+                      <span
+                        className={`pd-week-dot ${wd.isToday ? 'is-today' : ''}`}
+                        style={{
+                          background: wd.completed ? (wd.color ?? layout.accentColor) : theme.blank,
+                          borderColor: wd.isToday ? layout.accentColor : 'transparent',
+                        }}
+                      />
+                      <span className="pd-week-day-lbl" style={{ color: wd.isToday ? layout.accentColor : theme.muted }}>
+                        {wd.label}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
-              <span
-                className="pd-chip pd-chip-sm"
-                style={{
-                  background: readyToClaim ? '#3CBF9D' : theme.pale,
-                  color: readyToClaim ? '#fff' : layout.accentColor,
-                  borderColor: 'transparent',
-                }}
-              >
-                {readyToClaim ? (
-                  <>
-                    <Gift size={12} /> Claim!
-                  </>
-                ) : (
-                  <>
-                    <Trophy size={12} /> Awards
-                  </>
-                )}
-              </span>
-            </div>
+            )}
+
             <div className="pd-reward-bar" style={{ marginTop: 10, width: '100%' }}>
               <div
                 className="pd-reward-fill"

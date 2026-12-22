@@ -188,3 +188,44 @@ export const TIER_STYLES: Record<BadgeTier, { bg: string; border: string; label:
     glow: 'rgba(104, 77, 190, 0.38)',
   },
 };
+
+export interface WeekDayStatus {
+  label: string;
+  dateKey: string;
+  completed: boolean;
+  color: string | null;
+  isToday: boolean;
+}
+
+export function getCurrentWeekDays(journal: JournalData): WeekDayStatus[] {
+  const today = new Date();
+  const todayKey = toDateKey(today);
+  // Monday = 0 .. Sunday = 6
+  const dayOfWeek = (today.getDay() + 6) % 7;
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - dayOfWeek);
+
+  const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const result: WeekDayStatus[] = [];
+
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const key = toDateKey(d);
+    const entry = journal.days[key];
+    const completed = Boolean(entry && !isEntryEmpty(entry));
+    const color =
+      completed && entry?.mood !== null && entry?.mood !== undefined
+        ? journal.palette[entry.mood]
+        : null;
+    result.push({
+      label: labels[i],
+      dateKey: key,
+      completed,
+      color,
+      isToday: key === todayKey,
+    });
+  }
+
+  return result;
+}

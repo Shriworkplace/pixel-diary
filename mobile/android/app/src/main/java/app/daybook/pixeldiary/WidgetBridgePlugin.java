@@ -19,6 +19,8 @@ public class WidgetBridgePlugin extends Plugin {
         int streak = call.getInt("streak", 0);
         boolean loggedToday = call.getBoolean("loggedToday", false);
         String subtitle = call.getString("subtitle", "Tap to log today's pixel");
+        String weekMask = call.getString("weekMask", "0000000");
+        int weekCount = call.getInt("weekCount", 0);
 
         SharedPreferences prefs = getContext().getSharedPreferences(
             PixelDiaryWidgetProvider.PREFS_NAME,
@@ -28,9 +30,12 @@ public class WidgetBridgePlugin extends Plugin {
             .putInt("streak", streak)
             .putBoolean("loggedToday", loggedToday)
             .putString("subtitle", subtitle)
+            .putString("weekMask", weekMask)
+            .putInt("weekCount", weekCount)
             .apply();
 
         PixelDiaryWidgetProvider.updateAll(getContext());
+        WeeklyWidgetProvider.updateAll(getContext());
         call.resolve();
     }
 

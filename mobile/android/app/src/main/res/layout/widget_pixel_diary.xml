@@ -9,11 +9,12 @@
     android:padding="14dp">
 
     <ImageView
-        android:layout_width="40dp"
-        android:layout_height="40dp"
+        android:id="@+id/widget_mascot"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
         android:layout_marginEnd="12dp"
         android:contentDescription="@string/app_name"
-        android:src="@drawable/ic_launcher_foreground" />
+        android:src="@drawable/widget_mascot_sad" />
 
     <LinearLayout
         android:layout_width="0dp"

@@ -17,7 +17,8 @@ import {
 } from './types';
 import { THEMES } from './themes';
 import { isEntryEmpty, toDateKey } from './utils';
-import { computeBadges, computeGlobalStats } from './badges';
+import { computeBadges, computeGlobalStats, getCurrentWeekDays } from './badges';
+import { scheduleDailyReminder, sendTestNotification } from './notifications';
 import { AppLogo } from './components/AppLogo';
 import { TodayView } from './components/TodayView';
 import { YearGridView } from './components/YearGridView';
@@ -26,7 +27,13 @@ import { AwardsView } from './components/AwardsView';
 import { CustomizeView } from './components/CustomizeView';
 
 interface WidgetBridgePlugin {
-  updateWidget(options: { streak: number; loggedToday: boolean; subtitle: string }): Promise<void>;
+  updateWidget(options: {
+    streak: number;
+    loggedToday: boolean;
+    subtitle: string;
+    weekMask: string; // e.g. "1110100"
+    weekCount: number;
+  }): Promise<void>;
   requestPinWidget(): Promise<{ supported: boolean }>;
 }
 
@@ -95,6 +102,9 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const gStats = computeGlobalStats(activeJournal);
+    const weekDays = getCurrentWeekDays(activeJournal);
+    const weekMask = weekDays.map((d) => (d.completed ? '1' : '0')).join('');
+    const weekCount = weekDays.filter((d) => d.completed).length;
     const nextReward = (activeJournal.streakRewards ?? []).find((r) => !r.claimedAt);
     const nextBadge = computeBadges(gStats).find((b) => !b.unlocked);
     const subtitle = nextReward
@@ -107,6 +117,8 @@ export const App: React.FC = () => {
       streak: gStats.currentStreak,
       loggedToday: gStats.loggedToday,
       subtitle,
+      weekMask,
+      weekCount,
     }).catch(() => {});
   }, [activeJournal]);
 
@@ -400,6 +412,21 @@ export const App: React.FC = () => {
             }
             onExportJson={handleExportJson}
             onImportJson={handleImportJson}
+            onToggleReminder={async (enabled, time) => {
+              const gStats = computeGlobalStats(activeJournal);
+              const res = await scheduleDailyReminder(enabled, time, gStats.currentStreak);
+              if (enabled && !res.granted) {
+                setLayout((prev) => ({ ...prev, reminderEnabled: false, reminderTime: time }));
+              } else {
+                setLayout((prev) => ({ ...prev, reminderEnabled: enabled, reminderTime: time }));
+              }
+              showToast(res.message);
+            }}
+            onTestReminder={async () => {
+              const gStats = computeGlobalStats(activeJournal);
+              const ok = await sendTestNotification(gStats.currentStreak);
+              showToast(ok ? 'Test notification sent' : 'Enable notification permission first');
+            }}
             theme={theme}
           />
         )}

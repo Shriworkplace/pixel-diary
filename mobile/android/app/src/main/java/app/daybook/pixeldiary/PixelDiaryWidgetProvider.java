@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.widget.RemoteViews;
 
 public class PixelDiaryWidgetProvider extends AppWidgetProvider {
@@ -35,9 +36,19 @@ public class PixelDiaryWidgetProvider extends AppWidgetProvider {
         String subtitle = prefs.getString("subtitle", "Tap to log today's pixel");
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_pixel_diary);
-        views.setTextViewText(R.id.widget_streak, streak + " day streak");
+        views.setInt(R.id.widget_root, "setBackgroundResource",
+            loggedToday ? R.drawable.widget_bg : R.drawable.widget_bg_sad);
+        views.setImageViewResource(R.id.widget_mascot,
+            loggedToday ? R.drawable.widget_mascot_happy : R.drawable.widget_mascot_sad);
+
+        String streakTitle = loggedToday
+            ? streak + " day streak"
+            : (streak > 0 ? streak + "d streak at risk" : "Streak incomplete");
+        views.setTextViewText(R.id.widget_streak, streakTitle);
         views.setTextViewText(R.id.widget_subtitle, subtitle);
-        views.setTextViewText(R.id.widget_status, loggedToday ? "Logged" : "Check in");
+        views.setTextViewText(R.id.widget_status, loggedToday ? "Logged" : "Save it");
+        views.setTextColor(R.id.widget_status,
+            Color.parseColor(loggedToday ? "#3CBF9D" : "#D64545"));
 
         Intent intent = new Intent(context, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);

@@ -61,6 +61,7 @@ export type CellShape = 'rounded' | 'circle' | 'square';
 export type CellDensity = 'compact' | 'comfortable' | 'large';
 export type ThemeId = 'lavender' | 'midnight' | 'warm' | 'sage';
 export type TabId = 'today' | 'year' | 'notes' | 'awards' | 'customize';
+export type StreakWidgetStyle = 'both' | 'mascot' | 'weekly';
 
 export interface LayoutConfig {
   theme: ThemeId;
@@ -70,6 +71,9 @@ export interface LayoutConfig {
   gridStyle: GridStyle;
   cellShape: CellShape;
   cellDensity: CellDensity;
+  streakWidgetStyle: StreakWidgetStyle;
+  reminderEnabled: boolean;
+  reminderTime: string; // HH:mm
   showYearStats: boolean;
   showMoodMix: boolean;
   startTab: 'today' | 'year' | 'notes';
@@ -84,6 +88,9 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   gridStyle: 'classic',
   cellShape: 'rounded',
   cellDensity: 'comfortable',
+  streakWidgetStyle: 'both',
+  reminderEnabled: false,
+  reminderTime: '20:00',
   showYearStats: true,
   showMoodMix: true,
   startTab: 'today',

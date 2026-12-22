@@ -2,10 +2,13 @@ import React, { useRef } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Bell,
+  BellOff,
   Download,
   Eye,
   EyeOff,
   RotateCcw,
+  Send,
   Upload,
 } from 'lucide-react';
 import {
@@ -17,6 +20,7 @@ import {
   LayoutConfig,
   MOODS,
   SECTION_META,
+  StreakWidgetStyle,
   ThemeId,
   TodaySectionId,
 } from '../types';
@@ -30,6 +34,8 @@ interface CustomizeViewProps {
   onUpdateHabitLabel: (idx: number, label: string) => void;
   onExportJson: () => void;
   onImportJson: (text: string) => void;
+  onToggleReminder: (enabled: boolean, time: string) => void;
+  onTestReminder: () => void;
   theme: ThemeTokens;
 }
 
@@ -41,6 +47,8 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
   onUpdateHabitLabel,
   onExportJson,
   onImportJson,
+  onToggleReminder,
+  onTestReminder,
   theme,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -253,7 +261,35 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
           })}
         </div>
 
-        <div className="pd-muted-xs" style={{ marginBottom: 6 }}>Start Tab</div>
+        <div className="pd-muted-xs" style={{ marginTop: 12, marginBottom: 6 }}>Streak Widget Style</div>
+        <div className="pd-chip-row">
+          {(
+            [
+              ['both', 'Mascot + Week'],
+              ['mascot', 'Streak Mascot'],
+              ['weekly', 'Weekly Tracker'],
+            ] as [StreakWidgetStyle, string][]
+          ).map(([id, label]) => {
+            const active = layout.streakWidgetStyle === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`pd-chip ${active ? 'is-active' : ''}`}
+                style={
+                  active
+                    ? { background: layout.accentColor, color: '#fff', borderColor: layout.accentColor }
+                    : undefined
+                }
+                onClick={() => onChangeLayout({ ...layout, streakWidgetStyle: id })}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="pd-muted-xs" style={{ marginTop: 12, marginBottom: 6 }}>Start Tab</div>
         <div className="pd-chip-row">
           {(
             [
@@ -312,6 +348,44 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
               onChange={(e) => onUpdateHabitLabel(idx, e.target.value)}
             />
           ))}
+        </div>
+      </div>
+
+      {/* Daily Reminder Push Notifications */}
+      <div className="pd-card">
+        <div className="pd-row-between" style={{ marginBottom: 10 }}>
+          <div>
+            <div className="pd-section-title" style={{ marginBottom: 2 }}>Daily Check-in Reminder</div>
+            <div className="pd-muted-xs">Push notification so you never break your streak</div>
+          </div>
+          <button
+            type="button"
+            className="pd-primary-pill"
+            style={{
+              background: layout.reminderEnabled ? layout.accentColor : theme.blank,
+              color: layout.reminderEnabled ? '#fff' : theme.ink,
+            }}
+            onClick={() => onToggleReminder(!layout.reminderEnabled, layout.reminderTime)}
+          >
+            {layout.reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
+            <span>{layout.reminderEnabled ? 'On' : 'Off'}</span>
+          </button>
+        </div>
+
+        <div className="pd-row-between" style={{ marginTop: 8 }}>
+          <label className="pd-muted-xs" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span>Reminder time:</span>
+            <input
+              type="time"
+              className="pd-input"
+              style={{ width: 120, padding: '6px 10px' }}
+              value={layout.reminderTime}
+              onChange={(e) => onToggleReminder(layout.reminderEnabled, e.target.value || '20:00')}
+            />
+          </label>
+          <button type="button" className="pd-btn-sm" onClick={onTestReminder}>
+            <Send size={13} /> Test
+          </button>
         </div>
       </div>
 
