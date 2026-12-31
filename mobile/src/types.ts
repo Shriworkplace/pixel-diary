@@ -25,26 +25,23 @@ export const PASTEL_PALETTE: [string, string, string, string, string] = [
 
 export const DEFAULT_PALETTE: [string, string, string, string, string] = [...DESIGN_PALETTE];
 
-export const DEFAULT_HABITS: [string, string, string] = ['Move', 'Read', 'Meditate'];
-
-/** Extra fixed colors (indices 6..11) appended to the 5 mood colors for the 16x16 pixel canvas. Index 0 = empty/eraser. */
-export const PIXEL_EXTRA_COLORS = [
-  '#222030', // Ink
-  '#FFF8E7', // Paper
+/** Curated swatch options people can pick and assign to any mood. */
+export const MOOD_COLOR_CHOICES = [
+  '#FFE66D', // Sunshine
+  '#F2B441', // Honey
+  '#FF9F68', // Peach
   '#E86F5A', // Coral
+  '#D95B8A', // Rose
+  '#A58FE0', // Soft Violet
+  '#4B2E83', // Deep Indigo
+  '#3B6FB6', // Cobalt
   '#5EB1E5', // Sky
-  '#4EA375', // Leaf
-  '#C85A99', // Berry
+  '#7FA7A0', // Sage Teal
+  '#3CBF9D', // Mint
+  '#7CC47F', // Leaf
 ] as const;
 
-export function getPixelDrawPalette(
-  moodPalette: [string, string, string, string, string]
-): string[] {
-  return ['transparent', ...moodPalette, ...PIXEL_EXTRA_COLORS];
-}
-
-export const PIXEL_GRID_SIZE = 16;
-export const PIXEL_COUNT = PIXEL_GRID_SIZE * PIXEL_GRID_SIZE; // 256
+export const DEFAULT_HABITS: [string, string, string] = ['Move', 'Read', 'Meditate'];
 
 export interface DayEntry {
   mood: number | null; // 0 (Great) .. 4 (Awful)
@@ -54,8 +51,6 @@ export interface DayEntry {
   habits: [boolean, boolean, boolean];
   note: string;
   tags?: string[];
-  /** 256 palette indices (16x16 grid); 0 = empty */
-  pixels?: number[];
 }
 
 export interface StandaloneNote {
@@ -82,7 +77,6 @@ export type TodaySectionId =
   | 'banner'
   | 'streak'
   | 'mood'
-  | 'canvas'
   | 'note'
   | 'sleep'
   | 'energy'
@@ -99,6 +93,8 @@ export type StreakWidgetStyle = 'both' | 'mascot' | 'weekly';
 export interface LayoutConfig {
   theme: ThemeId;
   accentColor: string;
+  userName: string;
+  onboardingComplete: boolean;
   todayOrder: TodaySectionId[];
   hiddenSections: TodaySectionId[];
   gridStyle: GridStyle;
@@ -117,11 +113,12 @@ export interface LayoutConfig {
 export const DEFAULT_LAYOUT: LayoutConfig = {
   theme: 'warm',
   accentColor: '#4B2E83',
+  userName: '',
+  onboardingComplete: false,
   todayOrder: [
     'banner',
     'streak',
     'mood',
-    'canvas',
     'note',
     'habits',
     'sleep',
@@ -152,13 +149,12 @@ export interface JournalData {
 }
 
 export const SECTION_META: Record<TodaySectionId, { label: string; description: string }> = {
-  banner: { label: 'Pixel Landscape', description: 'Sunset banner & year progress' },
-  streak: { label: 'Streak & Reward Widget', description: 'Live streak, next badge & weekly dots' },
-  mood: { label: 'Mood Check-in', description: '5 moods with color, face & symbol' },
-  canvas: { label: '16×16 Pixel Canvas', description: 'Draw a tiny pixel memory for today' },
-  note: { label: 'Daily Note', description: 'Quick reflection with #tags' },
-  habits: { label: 'Daily Habits', description: '3 customizable habit toggles' },
-  sleep: { label: 'Sleep Tracker', description: 'Half-hour sleep stepper & presets' },
-  energy: { label: 'Energy Level', description: '1 to 5 energy rating' },
-  productivity: { label: 'Productivity', description: '1 to 5 focus rating' },
+  banner: { label: 'Year progress banner', description: 'Sunset header & days logged' },
+  streak: { label: 'Streak card', description: 'Current streak & weekly dots' },
+  mood: { label: 'Mood check-in', description: 'Pick how today felt' },
+  note: { label: 'Daily note', description: 'Short reflection with #tags' },
+  habits: { label: 'Daily habits', description: 'Your 3 daily check-boxes' },
+  sleep: { label: 'Sleep tracker', description: 'Hours slept last night' },
+  energy: { label: 'Energy', description: '1 to 5 rating' },
+  productivity: { label: 'Focus', description: '1 to 5 rating' },
 };

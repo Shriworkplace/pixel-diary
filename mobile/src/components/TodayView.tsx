@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Flame,
   Gift,
+  Lock,
   Minus,
   Plus,
   Trash2,
@@ -24,13 +25,13 @@ import {
   emptyEntry,
   formatDisplayDate,
   formatSleep,
-  hasPixels,
+  getDateLogStatus,
+  getRelativeDayLabel,
   isEntryEmpty,
   toDateKey,
 } from '../utils';
 import { computeBadges, computeGlobalStats, getCurrentWeekDays } from '../badges';
 import { MoodFace } from './MoodFace';
-import { PixelCanvas } from './PixelCanvas';
 import { PixelLandscape } from './PixelLandscape';
 import { RewardIcon } from './RewardIcon';
 import { StreakMascot } from './StreakMascot';
@@ -42,7 +43,6 @@ interface TodayViewProps {
   journal: JournalData;
   onUpdateDay: (key: string, entry: DayEntry) => void;
   onClearDay: (key: string) => void;
-  onClearCanvasWithUndo?: (key: string, previousPixels: number[]) => void;
   onOpenAwards?: () => void;
   layout: LayoutConfig;
   theme: ThemeTokens;
@@ -57,7 +57,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   journal,
   onUpdateDay,
   onClearDay,
-  onClearCanvasWithUndo,
   onOpenAwards,
   layout,
   theme,
@@ -65,23 +64,34 @@ export const TodayView: React.FC<TodayViewProps> = ({
 }) => {
   const todayKey = toDateKey(new Date());
   const isToday = dateKey === todayKey;
+  const logStatus = getDateLogStatus(dateKey, todayKey);
+  const canEdit = logStatus === 'editable';
   const entry = journal.days[dateKey] ?? emptyEntry();
   const year = Number(dateKey.slice(0, 4));
   const stats = computeYearStats(journal, year);
   const accentInk = getReadableInk(layout.accentColor);
 
+  const allowedDays = [
+    { key: addDays(todayKey, -2), label: '2 days ago' },
+    { key: addDays(todayKey, -1), label: 'Yesterday' },
+    { key: todayKey, label: 'Today' },
+  ];
+
   const patch = (partial: Partial<DayEntry>) => {
+    if (!canEdit) return;
     onHaptic?.();
     onUpdateDay(dateKey, { ...entry, ...partial });
   };
 
   const toggleHabit = (idx: 0 | 1 | 2) => {
+    if (!canEdit) return;
     const next: [boolean, boolean, boolean] = [...entry.habits] as [boolean, boolean, boolean];
     next[idx] = !next[idx];
     patch({ habits: next });
   };
 
   const toggleTag = (tag: string) => {
+    if (!canEdit) return;
     const current = entry.tags ?? [];
     const exists = current.includes(tag);
     patch({ tags: exists ? current.filter((t) => t !== tag) : [...current, tag] });
@@ -98,9 +108,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <PixelLandscape className="pd-banner-canvas" />
             <div className="pd-banner-overlay">
               <div>
-                <div className="pd-banner-year pd-tabular">{year}</div>
+                <div className="pd-banner-year pd-tabular">
+                  {layout.userName.trim() ? `Hi, ${layout.userName.trim()}` : year}
+                </div>
                 <div className="pd-banner-sub pd-tabular">
-                  {stats.loggedDays} of {stats.totalDays} days logged ({pct}%)
+                  {stats.loggedDays} of {stats.totalDays} days logged in {year} ({pct}%)
                 </div>
                 <div className="pd-progress-track">
                   <div
@@ -110,7 +122,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 </div>
               </div>
               {stats.currentStreak > 0 && (
-                <div className="pd-streak-pill pd-tabular" style={{ background: theme.card, color: theme.ink }}>
+                <div
+                  className="pd-streak-pill pd-tabular"
+                  style={{ background: theme.card, color: theme.ink }}
+                >
                   <Flame size={14} color={layout.accentColor} />
                   <span>{stats.currentStreak}d streak</span>
                 </div>
@@ -250,10 +265,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       case 'mood':
         return (
-          <div key={id} className="pd-card">
+          <div key={id} className={`pd-card ${!canEdit ? 'is-locked-card' : ''}`}>
             <div className="pd-row-between" style={{ marginBottom: 12 }}>
               <span className="pd-section-title" style={{ marginBottom: 0 }}>
-                How are you feeling?
+                How {isToday ? 'are you feeling' : 'did this day feel'}?
               </span>
               {entry.mood !== null && (
                 <span
@@ -264,7 +279,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     borderColor: 'transparent',
                   }}
                 >
-                  <span>{MOOD_SYMBOLS[entry.mood]}</span>
+                  {layout.showSymbols && <span>{MOOD_SYMBOLS[entry.mood]}</span>}
                   <span>{MOODS[entry.mood]}</span>
                 </span>
               )}
@@ -281,6 +296,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     role="radio"
                     aria-checked={selected}
                     aria-label={`${label} (${sym})`}
+                    disabled={!canEdit}
                     className={`pd-mood-btn ${selected ? 'is-selected' : ''}`}
                     style={
                       selected
@@ -321,37 +337,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         );
 
-      case 'canvas':
-        return (
-          <div key={id} className="pd-card">
-            <div className="pd-row-between" style={{ marginBottom: 10 }}>
-              <div>
-                <div className="pd-section-title" style={{ marginBottom: 1 }}>
-                  Pixel drawing
-                </div>
-                <div className="pd-muted-xs">16×16 memory canvas · autosaves as you draw</div>
-              </div>
-              {hasPixels(entry) && (
-                <span className="pd-chip pd-chip-sm" style={{ background: theme.pale, color: layout.accentColor, borderColor: 'transparent' }}>
-                  Saved
-                </span>
-              )}
-            </div>
-            <PixelCanvas
-              pixels={entry.pixels}
-              moodPalette={journal.palette}
-              accentColor={layout.accentColor}
-              theme={theme}
-              onHaptic={onHaptic}
-              onChange={(nextPixels) => onUpdateDay(dateKey, { ...entry, pixels: nextPixels })}
-              onClearWithUndo={(prev) => onClearCanvasWithUndo?.(dateKey, prev)}
-            />
-          </div>
-        );
-
       case 'note':
         return (
-          <div key={id} className="pd-card">
+          <div key={id} className={`pd-card ${!canEdit ? 'is-locked-card' : ''}`}>
             <div className="pd-row-between" style={{ marginBottom: 8 }}>
               <span className="pd-section-title" style={{ marginBottom: 0 }}>
                 Daily note
@@ -362,9 +350,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
               className="pd-textarea"
               rows={4}
               maxLength={2000}
-              placeholder="Write a quick reflection, highlight, or thought for today…"
+              disabled={!canEdit}
+              placeholder={
+                canEdit
+                  ? 'Write a quick reflection, highlight, or thought…'
+                  : 'This day is locked (read-only).'
+              }
               value={entry.note}
-              onChange={(e) => onUpdateDay(dateKey, { ...entry, note: e.target.value })}
+              onChange={(e) => {
+                if (!canEdit) return;
+                onUpdateDay(dateKey, { ...entry, note: e.target.value });
+              }}
             />
             <div className="pd-chip-row" style={{ marginTop: 10 }}>
               {QUICK_TAGS.map((tag) => {
@@ -373,6 +369,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   <button
                     key={tag}
                     type="button"
+                    disabled={!canEdit}
                     className={`pd-chip pd-chip-sm ${active ? 'is-active' : ''}`}
                     style={
                       active
@@ -395,7 +392,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       case 'sleep':
         return (
-          <div key={id} className="pd-card">
+          <div key={id} className={`pd-card ${!canEdit ? 'is-locked-card' : ''}`}>
             <div className="pd-row-between">
               <span className="pd-section-title" style={{ marginBottom: 0 }}>
                 Sleep
@@ -404,6 +401,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <button
                   type="button"
                   className="pd-icon-btn"
+                  disabled={!canEdit}
                   onClick={() => {
                     const cur = entry.sleep ?? 16;
                     patch({ sleep: Math.max(0, cur - 1) });
@@ -415,6 +413,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <button
                   type="button"
                   className="pd-sleep-val pd-tabular"
+                  disabled={!canEdit}
                   style={{ color: entry.sleep !== null ? layout.accentColor : theme.muted }}
                   onClick={() => {
                     if (entry.sleep === null) patch({ sleep: 16 });
@@ -426,6 +425,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <button
                   type="button"
                   className="pd-icon-btn"
+                  disabled={!canEdit}
                   onClick={() => {
                     const cur = entry.sleep ?? 15;
                     patch({ sleep: Math.min(48, cur + 1) });
@@ -443,6 +443,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   <button
                     key={halfH}
                     type="button"
+                    disabled={!canEdit}
                     className={`pd-chip pd-tabular ${active ? 'is-active' : ''}`}
                     style={
                       active
@@ -465,7 +466,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       case 'energy':
         return (
-          <div key={id} className="pd-card">
+          <div key={id} className={`pd-card ${!canEdit ? 'is-locked-card' : ''}`}>
             <div className="pd-row-between">
               <span className="pd-section-title" style={{ marginBottom: 0 }}>
                 Energy
@@ -478,6 +479,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     <button
                       key={n}
                       type="button"
+                      disabled={!canEdit}
                       className="pd-rating-pill pd-tabular"
                       style={{
                         background: active ? layout.accentColor : theme.blank,
@@ -497,12 +499,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
       case 'productivity':
         return (
-          <div key={id} className="pd-card">
+          <div key={id} className={`pd-card ${!canEdit ? 'is-locked-card' : ''}`}>
             <div className="pd-row-between">
               <span className="pd-section-title" style={{ marginBottom: 0 }}>
-                Productivity
+                Focus
               </span>
-              <div className="pd-rating-row" role="group" aria-label="Productivity level 1 to 5">
+              <div className="pd-rating-row" role="group" aria-label="Focus level 1 to 5">
                 {[1, 2, 3, 4, 5].map((n) => {
                   const active = entry.productivity !== null && entry.productivity >= n;
                   const exact = entry.productivity === n;
@@ -510,6 +512,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     <button
                       key={n}
                       type="button"
+                      disabled={!canEdit}
                       className="pd-rating-pill pd-tabular"
                       style={{
                         background: active ? layout.accentColor : theme.blank,
@@ -530,7 +533,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       case 'habits': {
         const doneCount = entry.habits.filter(Boolean).length;
         return (
-          <div key={id} className="pd-card">
+          <div key={id} className={`pd-card ${!canEdit ? 'is-locked-card' : ''}`}>
             <div className="pd-row-between" style={{ marginBottom: 10 }}>
               <span className="pd-section-title" style={{ marginBottom: 0 }}>
                 Daily habits
@@ -546,6 +549,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   <button
                     key={idx}
                     type="button"
+                    disabled={!canEdit}
                     aria-pressed={checked}
                     className={`pd-habit-pill ${checked ? 'is-checked' : ''}`}
                     style={
@@ -586,56 +590,128 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   return (
     <div className="pd-stack">
-      {/* Date Header */}
-      <div className="pd-card pd-date-header">
-        <div>
-          <div className="pd-date-title-row">
-            <h2 className="pd-date-heading">
-              {isToday ? 'Today' : formatDisplayDate(dateKey).split(',')[0]}
-            </h2>
-            {!isEntryEmpty(entry) && (
-              <span className="pd-autosave-dot" title="Autosaved on device">
-                Saved
-              </span>
-            )}
+      {/* Date Header with 3-day logging window pills */}
+      <div className="pd-card">
+        <div className="pd-date-header">
+          <div>
+            <div className="pd-date-title-row">
+              <h2 className="pd-date-heading">{getRelativeDayLabel(dateKey, todayKey)}</h2>
+              {!canEdit && (
+                <span className="pd-lock-badge">
+                  <Lock size={11} /> Locked
+                </span>
+              )}
+              {canEdit && !isEntryEmpty(entry) && (
+                <span className="pd-autosave-dot" title="Autosaved on device">
+                  Saved
+                </span>
+              )}
+            </div>
+            <div className="pd-date-sub">{formatDisplayDate(dateKey)}</div>
           </div>
-          <div className="pd-date-sub">{formatDisplayDate(dateKey)}</div>
-        </div>
-        <div className="pd-date-nav">
-          <button
-            type="button"
-            className="pd-icon-btn"
-            onClick={() => onChangeDate(addDays(dateKey, -1))}
-            aria-label="Previous day"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          {!isToday && (
+          <div className="pd-date-nav">
             <button
               type="button"
-              className="pd-today-jump"
-              style={{ background: theme.pale, color: layout.accentColor }}
-              onClick={() => onChangeDate(todayKey)}
+              className="pd-icon-btn"
+              onClick={() => onChangeDate(addDays(dateKey, -1))}
+              aria-label="Previous day"
+              disabled={addDays(dateKey, -1) < addDays(todayKey, -2)}
+              style={{
+                opacity: addDays(dateKey, -1) < addDays(todayKey, -2) ? 0.35 : 1,
+              }}
             >
-              Today
+              <ChevronLeft size={18} />
             </button>
-          )}
-          <button
-            type="button"
-            className="pd-icon-btn"
-            onClick={() => onChangeDate(addDays(dateKey, 1))}
-            aria-label="Next day"
-          >
-            <ChevronRight size={18} />
-          </button>
+            <button
+              type="button"
+              className="pd-icon-btn"
+              onClick={() => onChangeDate(addDays(dateKey, 1))}
+              aria-label="Next day"
+              disabled={dateKey >= todayKey}
+              style={{ opacity: dateKey >= todayKey ? 0.35 : 1 }}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        </div>
+
+        {/* Allowed 3-day switcher: 2 days ago · Yesterday · Today */}
+        <div className="pd-day-window-pills" role="tablist" aria-label="Allowed logging days">
+          {allowedDays.map((d) => {
+            const active = dateKey === d.key;
+            const logged = !isEntryEmpty(journal.days[d.key]);
+            return (
+              <button
+                key={d.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`pd-day-window-btn ${active ? 'is-active' : ''}`}
+                style={
+                  active
+                    ? {
+                        background: layout.accentColor,
+                        color: accentInk,
+                        borderColor: layout.accentColor,
+                      }
+                    : {
+                        background: theme.cardAlt,
+                        color: theme.ink,
+                        borderColor: theme.line,
+                      }
+                }
+                onClick={() => onChangeDate(d.key)}
+              >
+                <span>{d.label}</span>
+                {logged && (
+                  <span
+                    className="pd-day-window-dot"
+                    style={{
+                      background: active ? accentInk : layout.accentColor,
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
+
+      {/* Friendly Lock Banner when viewing a past (>2d) or future date */}
+      {!canEdit && (
+        <div
+          className="pd-card pd-lock-banner"
+          style={{ background: theme.cardAlt, borderColor: theme.line }}
+        >
+          <Lock size={18} color={layout.accentColor} style={{ flexShrink: 0 }} />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+              {logStatus === 'future'
+                ? "Tomorrow isn't here yet"
+                : 'This day is locked'}
+            </div>
+            <div className="pd-muted-xs">
+              You can only log pixels for <strong>today</strong>, <strong>yesterday</strong>, and
+              the <strong>day before yesterday</strong>.
+            </div>
+          </div>
+          <button
+            type="button"
+            className="pd-btn-sm"
+            style={{ background: layout.accentColor, color: accentInk, borderColor: 'transparent' }}
+            onClick={() => onChangeDate(todayKey)}
+          >
+            Go to Today
+          </button>
+        </div>
+      )}
 
       {/* Dynamic Ordered Sections */}
       {layout.todayOrder.map((id) => renderSection(id))}
 
-      {/* Clear Day (Undo toast replaces confirmation dialog per pixel-diary-design.md §6) */}
-      {!isEntryEmpty(entry) && (
+      {/* Clear Day (only allowed within the 3-day logging window) */}
+      {canEdit && !isEntryEmpty(entry) && (
         <div className="pd-footer-actions">
           <button
             type="button"

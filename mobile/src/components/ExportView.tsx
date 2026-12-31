@@ -5,12 +5,13 @@ import {
   Download,
   FileText,
   Printer,
+  Share2,
   ShieldAlert,
   Sparkles,
   Upload,
 } from 'lucide-react';
 import { JournalData, LayoutConfig, MOOD_SYMBOLS, MOODS } from '../types';
-import { computeYearStats, daysInMonth, hasPixels, isEntryEmpty, toDateKey } from '../utils';
+import { computeYearStats, daysInMonth, isEntryEmpty, toDateKey } from '../utils';
 import { generateDiaryPdf, PdfExportOptions } from '../exportPdf';
 import { getReadableInk, ThemeTokens } from '../themes';
 
@@ -23,6 +24,20 @@ interface ExportViewProps {
   onExportJson: () => void;
   onImportJson: (text: string) => void;
   onShowToast: (msg: string) => void;
+}
+
+function getLabelInk(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#1E1B24';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (lum > 0.72) {
+    const f = 0.62;
+    return `rgb(${Math.round(r * f)}, ${Math.round(g * f)}, ${Math.round(b * f)})`;
+  }
+  return hex;
 }
 
 export const ExportView: React.FC<ExportViewProps> = ({
@@ -40,25 +55,13 @@ export const ExportView: React.FC<ExportViewProps> = ({
   const [startDate, setStartDate] = useState(`${year}-01-01`);
   const [endDate, setEndDate] = useState(`${year}-12-31`);
   const [includePoster, setIncludePoster] = useState(true);
-  const [includeSummary, setIncludeSummary] = useState(true);
-  const [includeJournal, setIncludeJournal] = useState(true);
-  const [includeDrawings, setIncludeDrawings] = useState(true);
-  const [includeSymbols, setIncludeSymbols] = useState(true);
+  const [includeSummary, setIncludeSummary] = useState(false);
+  const [includeJournal, setIncludeJournal] = useState(false);
+  const [includeSymbols, setIncludeSymbols] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   const stats = useMemo(() => computeYearStats(journal, year), [journal, year]);
-  const totalNotes = useMemo(
-    () =>
-      Object.entries(journal.days).filter(([k, e]) => k.startsWith(`${year}-`) && e.note.trim())
-        .length,
-    [journal, year]
-  );
-  const totalDrawings = useMemo(
-    () =>
-      Object.entries(journal.days).filter(([k, e]) => k.startsWith(`${year}-`) && hasPixels(e))
-        .length,
-    [journal, year]
-  );
+  const monthLetters = 'JFMAMJJASOND'.split('');
 
   const matchingCount = useMemo(() => {
     return Object.entries(journal.days).filter(([k, e]) => {
@@ -75,247 +78,264 @@ export const ExportView: React.FC<ExportViewProps> = ({
     }).length;
   }, [journal, range, year, startDate, endDate]);
 
-  const handleExportPdf = async () => {
+  const buildPdfBlob = () => {
+    const bytes = generateDiaryPdf(journal, {
+      year,
+      userName: layout.userName,
+      range,
+      startDate,
+      endDate,
+      includePoster,
+      includeSummary,
+      includeJournal,
+      includeSymbols,
+    });
+    const filename = `year-in-pixels-${year}.pdf`;
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+    return { blob, filename };
+  };
+
+  /** Direct file download that works smoothly on both phones and laptops. */
+  const handleDirectDownload = () => {
     if (!includePoster && !includeSummary && !includeJournal) {
-      onShowToast('Select at least one PDF section');
+      onShowToast('Pick at least one page to download');
       return;
     }
     setExporting(true);
     try {
-      const bytes = generateDiaryPdf(journal, {
-        year,
-        range,
-        startDate,
-        endDate,
-        includePoster,
-        includeSummary,
-        includeJournal,
-        includeDrawings,
-        includeSymbols,
-      });
-      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
-      const filename = `pixel-diary-${year}.pdf`;
-      const file = new File([blob], filename, { type: 'application/pdf' });
-
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ title: `Pixel Diary ${year}`, files: [file] });
-          onShowToast('PDF shared');
-          return;
-        } catch {
-          // user cancelled or unsupported — fall through to download
-        }
-      }
-
+      const { blob, filename } = buildPdfBlob();
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-      onShowToast(`Saved ${filename}`);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      // Delay revoke so mobile browsers finish saving the file
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      onShowToast(`Downloaded ${filename}`);
     } catch {
-      onShowToast('Could not generate PDF');
+      onShowToast('Could not download PDF');
     } finally {
       setExporting(false);
     }
   };
 
+  /** Native share sheet for sending straight to Files, Drive, or Print on phones. */
+  const handleSharePdf = async () => {
+    if (!includePoster && !includeSummary && !includeJournal) {
+      onShowToast('Pick at least one page to share');
+      return;
+    }
+    try {
+      const { blob, filename } = buildPdfBlob();
+      const file = new File([blob], filename, { type: 'application/pdf' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: `Year in Pixels ${year}`, files: [file] });
+        onShowToast('PDF shared');
+      } else {
+        handleDirectDownload();
+      }
+    } catch {
+      // user cancelled share sheet
+    }
+  };
+
+  const canNativeShare =
+    typeof navigator !== 'undefined' && typeof navigator.canShare === 'function';
+
+  const posterHeading = layout.userName.trim()
+    ? `${layout.userName.trim()}’s Year in Pixels`
+    : 'Year in Pixels';
+
   return (
     <div className="pd-stack">
-      {/* Header / Year & Range Selector */}
+      {/* Header / Year Picker */}
       <div className="pd-card">
-        <div className="pd-row-between" style={{ marginBottom: 12 }}>
+        <div className="pd-row-between">
           <div>
             <h2 className="pd-section-title" style={{ marginBottom: 2 }}>
-              Export &amp; Print
+              Printable PDF Poster
             </h2>
             <div className="pd-muted-xs">
-              Generate an offline A4 PDF poster, summary, or journal book
+              US Letter (8.5&quot; × 11&quot;) dot-grid sheet · downloads directly to your phone or laptop
             </div>
           </div>
           <div className="pd-year-nav">
-            <button
-              type="button"
-              className="pd-btn-sm"
-              onClick={() => onChangeYear(year - 1)}
-              aria-label="Previous year"
-            >
+            <button type="button" className="pd-btn-sm" onClick={() => onChangeYear(year - 1)}>
               {year - 1}
             </button>
             <strong className="pd-tabular" style={{ fontSize: 16 }}>
               {year}
             </strong>
-            <button
-              type="button"
-              className="pd-btn-sm"
-              onClick={() => onChangeYear(year + 1)}
-              aria-label="Next year"
-            >
+            <button type="button" className="pd-btn-sm" onClick={() => onChangeYear(year + 1)}>
               {year + 1}
             </button>
           </div>
         </div>
-
-        <div className="pd-muted-xs" style={{ marginBottom: 6 }}>
-          Journal Date Range
-        </div>
-        <div className="pd-chip-row" style={{ marginTop: 0 }}>
-          {(
-            [
-              ['year', `Full ${year}`],
-              ['last30', 'Last 30 days'],
-              ['custom', 'Custom range'],
-            ] as [PdfExportOptions['range'], string][]
-          ).map(([id, label]) => {
-            const active = range === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                className={`pd-chip ${active ? 'is-active' : ''}`}
-                style={
-                  active
-                    ? {
-                        background: layout.accentColor,
-                        color: getReadableInk(layout.accentColor),
-                        borderColor: layout.accentColor,
-                      }
-                    : undefined
-                }
-                onClick={() => setRange(id)}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
-        {range === 'custom' && (
-          <div className="pd-range-inputs">
-            <label className="pd-range-field">
-              <span className="pd-muted-xs">From</span>
-              <input
-                type="date"
-                className="pd-input"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
-            </label>
-            <label className="pd-range-field">
-              <span className="pd-muted-xs">To</span>
-              <input
-                type="date"
-                className="pd-input"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-              />
-            </label>
-          </div>
-        )}
       </div>
 
-      {/* Live Mini Poster Preview */}
+      {/* Live Bullet-Journal Dot-Grid Poster Preview */}
       <div className="pd-card">
         <div className="pd-row-between" style={{ marginBottom: 10 }}>
           <span className="pd-section-title" style={{ marginBottom: 0 }}>
-            Preview · {year} Poster
+            Preview
           </span>
           <span className="pd-muted-xs pd-tabular">
-            {stats.loggedDays} days · {totalNotes} notes · {totalDrawings} drawings
+            {stats.loggedDays} / {stats.totalDays} days logged
           </span>
         </div>
 
-        <div className="pd-pdf-preview" style={{ background: '#FAF5EC', color: '#221E28' }}>
-          <div className="pd-pdf-preview-title">My {year} in Pixels</div>
-          <div className="pd-pdf-preview-grid" aria-hidden="true">
-            {Array.from({ length: 12 }, (_, m) => {
-              const dim = daysInMonth(year, m);
-              return (
-                <div key={m} className="pd-pdf-preview-col">
-                  {Array.from({ length: 31 }, (_, dIdx) => {
-                    if (dIdx + 1 > dim) {
-                      return <span key={dIdx} className="pd-pdf-preview-empty" />;
-                    }
-                    const key = `${year}-${String(m + 1).padStart(2, '0')}-${String(
-                      dIdx + 1
-                    ).padStart(2, '0')}`;
-                    const e = journal.days[key];
-                    const bg =
-                      e && e.mood !== null ? journal.palette[e.mood] : '#FFFDF8';
-                    return (
-                      <span
-                        key={dIdx}
-                        className="pd-pdf-preview-cell"
-                        style={{
-                          background: bg,
-                          borderColor: e && e.mood !== null ? 'transparent' : '#DDD3C3',
-                        }}
-                      />
-                    );
-                  })}
+        <div className="pd-bujo-sheet" aria-label={`Printable Year in Pixels preview for ${year}`}>
+          <div className="pd-bujo-title">{posterHeading}</div>
+
+          <div className="pd-bujo-body">
+            {/* Left: 12 x 31 crisp square grid */}
+            <div className="pd-bujo-grid-wrap">
+              <div className="pd-bujo-month-row">
+                <span className="pd-bujo-day-spacer" />
+                {monthLetters.map((letter, idx) => (
+                  <span key={idx} className="pd-bujo-month-lbl">
+                    {letter}
+                  </span>
+                ))}
+              </div>
+
+              <div className="pd-bujo-grid-rows">
+                {Array.from({ length: 31 }, (_, dIdx) => {
+                  const day = dIdx + 1;
+                  return (
+                    <div key={day} className="pd-bujo-row">
+                      <span className="pd-bujo-day-lbl pd-tabular">{day}</span>
+                      {Array.from({ length: 12 }, (_, mIdx) => {
+                        const dim = daysInMonth(year, mIdx);
+                        if (day > dim) {
+                          return <span key={mIdx} className="pd-bujo-cell is-invalid" />;
+                        }
+                        const key = `${year}-${String(mIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                        const e = journal.days[key];
+                        const hasMood = e && e.mood !== null && e.mood >= 0 && e.mood < 5;
+                        const bg = hasMood ? journal.palette[e.mood!] : '#FFFFFF';
+                        return (
+                          <span
+                            key={mIdx}
+                            className="pd-bujo-cell"
+                            style={{
+                              background: bg,
+                              color: hasMood ? getReadableInk(bg) : undefined,
+                            }}
+                          >
+                            {hasMood && includeSymbols ? MOOD_SYMBOLS[e.mood!] : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right: Vertical underlined mood key + boxed YEAR */}
+            <div className="pd-bujo-side">
+              <div className="pd-bujo-legend">
+                <div className="pd-bujo-legend-item">
+                  <span className="pd-bujo-swatch" style={{ background: '#FFFFFF' }} />
+                  <span className="pd-bujo-legend-text" style={{ color: '#1E1B24' }}>
+                    UNLOGGED
+                  </span>
                 </div>
-              );
-            })}
+                {MOODS.map((m, i) => (
+                  <div key={m} className="pd-bujo-legend-item">
+                    <span
+                      className="pd-bujo-swatch"
+                      style={{
+                        background: journal.palette[i],
+                        color: getReadableInk(journal.palette[i]),
+                      }}
+                    >
+                      {includeSymbols ? MOOD_SYMBOLS[i] : ''}
+                    </span>
+                    <span
+                      className="pd-bujo-legend-text"
+                      style={{ color: getLabelInk(journal.palette[i]) }}
+                    >
+                      {m.toUpperCase()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pd-bujo-year-box-wrap">
+                <div className="pd-bujo-year-lbl">YEAR:</div>
+                <div className="pd-bujo-year-box pd-tabular">{year}</div>
+              </div>
+            </div>
           </div>
-          <div className="pd-pdf-preview-legend">
-            {MOODS.map((m, i) => (
-              <span key={m} className="pd-pdf-legend-chip">
-                <span
-                  className="pd-pdf-legend-dot"
-                  style={{
-                    background: journal.palette[i],
-                    color: getReadableInk(journal.palette[i]),
-                  }}
-                >
-                  {includeSymbols ? MOOD_SYMBOLS[i] : ''}
-                </span>
-                <span>{m}</span>
-              </span>
-            ))}
-          </div>
+        </div>
+
+        {/* Direct Download & Share Actions */}
+        <div className="pd-export-cta-row">
+          <button
+            type="button"
+            className="pd-primary-btn-lg"
+            style={{
+              background: layout.accentColor,
+              color: getReadableInk(layout.accentColor),
+            }}
+            onClick={handleDirectDownload}
+            disabled={exporting}
+          >
+            <Download size={18} />
+            <span>{exporting ? 'Preparing PDF…' : `Download PDF`}</span>
+          </button>
+
+          {canNativeShare && (
+            <button
+              type="button"
+              className="pd-share-btn-lg"
+              onClick={handleSharePdf}
+              aria-label="Share or save PDF to Files"
+            >
+              <Share2 size={17} />
+              <span>Share</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Content Toggles */}
+      {/* Extra Page Options */}
       <div className="pd-card">
-        <div className="pd-section-title">Included Sections</div>
+        <div className="pd-section-title">PDF Options</div>
         <div className="pd-toggle-list">
           {[
             {
               checked: includePoster,
               set: setIncludePoster,
-              title: 'Year-in-Pixels Poster',
-              desc: 'Single A4 page: 12 months × 31 days',
+              title: 'Year in Pixels Poster (Page 1)',
+              desc: 'US Letter dot-grid sheet matching the preview above',
               Icon: Calendar,
+            },
+            {
+              checked: includeSymbols,
+              set: setIncludeSymbols,
+              title: 'Include mood symbols (* + = − ×)',
+              desc: 'Helpful for black-and-white printing & accessibility',
+              Icon: Printer,
             },
             {
               checked: includeSummary,
               set: setIncludeSummary,
-              title: 'Summary & Mood Chart',
-              desc: 'Entry counts, best streak, average sleep, mood mix',
+              title: 'Add Summary & Mood Chart',
+              desc: 'Optional page with streak, average sleep, and mood breakdown',
               Icon: Sparkles,
             },
             {
               checked: includeJournal,
               set: setIncludeJournal,
-              title: `Journal Pages (${matchingCount} entries)`,
-              desc: 'Dates, moods, metrics, and notes',
+              title: `Add Journal Notes (${matchingCount} entries)`,
+              desc: 'Optional pages with your daily written notes',
               Icon: FileText,
-            },
-            {
-              checked: includeDrawings,
-              set: setIncludeDrawings,
-              title: 'Include 16×16 Drawings',
-              desc: 'Render pixel artwork beside journal notes',
-              Icon: Sparkles,
-            },
-            {
-              checked: includeSymbols,
-              set: setIncludeSymbols,
-              title: 'Mood Symbols (* + = − ×)',
-              desc: 'High-contrast marks for accessibility & grayscale print',
-              Icon: Printer,
             },
           ].map(({ checked, set, title, desc, Icon }) => (
             <button
@@ -347,54 +367,90 @@ export const ExportView: React.FC<ExportViewProps> = ({
           ))}
         </div>
 
-        <button
-          type="button"
-          className="pd-primary-btn-lg"
-          style={{
-            background: layout.accentColor,
-            color: getReadableInk(layout.accentColor),
-            marginTop: 14,
-          }}
-          onClick={handleExportPdf}
-          disabled={exporting}
-        >
-          <Download size={18} />
-          <span>{exporting ? 'Generating PDF…' : `Export pixel-diary-${year}.pdf`}</span>
-        </button>
+        {includeJournal && (
+          <div style={{ marginTop: 12 }}>
+            <div className="pd-muted-xs" style={{ marginBottom: 6 }}>
+              Journal date range
+            </div>
+            <div className="pd-chip-row" style={{ marginTop: 0 }}>
+              {(
+                [
+                  ['year', `Full ${year}`],
+                  ['last30', 'Last 30 days'],
+                  ['custom', 'Custom range'],
+                ] as [PdfExportOptions['range'], string][]
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="pd-chip"
+                  style={
+                    range === id
+                      ? {
+                          background: layout.accentColor,
+                          color: getReadableInk(layout.accentColor),
+                          borderColor: layout.accentColor,
+                        }
+                      : undefined
+                  }
+                  onClick={() => setRange(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {range === 'custom' && (
+              <div className="pd-range-inputs">
+                <label className="pd-range-field">
+                  <span className="pd-muted-xs">From</span>
+                  <input
+                    type="date"
+                    className="pd-input"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                </label>
+                <label className="pd-range-field">
+                  <span className="pd-muted-xs">To</span>
+                  <input
+                    type="date"
+                    className="pd-input"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="pd-privacy-banner" style={{ background: theme.cardAlt, borderColor: theme.line }}>
           <ShieldAlert size={16} color={theme.muted} style={{ flexShrink: 0, marginTop: 1 }} />
           <div className="pd-muted-xs">
-            Exported PDF and JSON files are plain and readable by anyone who has them. Non-Latin
-            scripts (e.g., Devanagari) may require browser print instead of the built-in PDF font.
+            PDFs and JSON backups are saved directly to your device with no password. Keep them somewhere private.
           </div>
         </div>
       </div>
 
       {/* JSON Backup & Restore */}
       <div className="pd-card">
-        <div className="pd-section-title">JSON Backup &amp; Restore</div>
+        <div className="pd-section-title">Backup &amp; Restore</div>
         <div className="pd-muted-xs" style={{ marginBottom: 12 }}>
-          Browser storage can be cleared by the system. Keep an occasional versioned JSON backup in
-          a private folder.
+          Save a JSON copy of your diary so you never lose entries if browser storage is cleared.
         </div>
         <div className="pd-actions-grid">
           <button type="button" className="pd-action-btn" onClick={onExportJson}>
             <Download size={16} />
-            <span>Export JSON</span>
+            <span>Download backup</span>
           </button>
-          <button
-            type="button"
-            className="pd-action-btn"
-            onClick={() => fileRef.current?.click()}
-          >
+          <button type="button" className="pd-action-btn" onClick={() => fileRef.current?.click()}>
             <Upload size={16} />
-            <span>Restore JSON</span>
+            <span>Restore backup</span>
           </button>
         </div>
         <div className="pd-inline-warn" style={{ color: theme.muted }}>
           <AlertTriangle size={13} />
-          <span>Restoring validates the JSON schema before replacing any entries.</span>
+          <span>Files are checked before restoring.</span>
         </div>
 
         <input

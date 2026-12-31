@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Edit3, FileText, Palette } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Edit3, FileText, Lock } from 'lucide-react';
 import { JournalData, LayoutConfig, Metric, MONTHS, MOOD_SYMBOLS, MOODS } from '../types';
 import {
+  canLogDate,
   computeYearStats,
   daysInMonth,
   formatAccessibleDate,
@@ -11,22 +12,18 @@ import {
   getMetricColor,
   getMetricLegend,
   getMetricSymbol,
-  hasPixels,
   isEntryEmpty,
   toDateKey,
 } from '../utils';
 import { getReadableInk, ThemeTokens } from '../themes';
 import { MoodFace } from './MoodFace';
-import { PixelThumb } from './PixelCanvas';
 
 interface YearGridViewProps {
   year: number;
   onChangeYear: (y: number) => void;
   selectedDateKey: string;
   onSelectDay: (key: string) => void;
-  /** Optional separate preview/edit handler for split desktop layout */
-  onEditDay?: (key: string) => void;
-  compactMode?: boolean;
+  onEditDay: (key: string) => void;
   journal: JournalData;
   layout: LayoutConfig;
   theme: ThemeTokens;
@@ -36,7 +33,7 @@ const METRICS: { id: Metric; label: string }[] = [
   { id: 'mood', label: 'Mood' },
   { id: 'sleep', label: 'Sleep' },
   { id: 'energy', label: 'Energy' },
-  { id: 'productivity', label: 'Productivity' },
+  { id: 'productivity', label: 'Focus' },
   { id: 'habits', label: 'Habits' },
 ];
 
@@ -46,7 +43,6 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
   selectedDateKey,
   onSelectDay,
   onEditDay,
-  compactMode = false,
   journal,
   layout,
   theme,
@@ -68,6 +64,7 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
 
   const selectedEntry = journal.days[selectedDateKey];
   const selectedHasContent = Boolean(selectedEntry && !isEntryEmpty(selectedEntry));
+  const selectedEditable = canLogDate(selectedDateKey, todayKey);
   const showGlyphInClassic = layout.showSymbols && layout.cellDensity !== 'compact';
 
   const renderCell = (mIdx: number, dayNum: number, sizePx?: number, allowGlyph = true) => {
@@ -80,7 +77,6 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
     const isToday = key === todayKey;
     const hasExtra = entry && !isEntryEmpty(entry) && bucket === null;
     const hasNote = Boolean(entry?.note.trim());
-    const hasArt = hasPixels(entry);
 
     return (
       <button
@@ -102,7 +98,7 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
       >
         {symbol && <span className="pd-cell-sym" aria-hidden="true">{symbol}</span>}
         {hasExtra && <span className="pd-cell-dot" aria-hidden="true" />}
-        {(hasNote || hasArt) && !symbol && layout.gridStyle !== 'classic' && (
+        {hasNote && !symbol && layout.gridStyle !== 'classic' && (
           <span className="pd-note-dot" aria-hidden="true" />
         )}
       </button>
@@ -111,7 +107,6 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
 
   return (
     <div className="pd-stack">
-      {/* Year Bar + Metric Tabs */}
       <div className="pd-card">
         <div className="pd-row-between" style={{ marginBottom: 12 }}>
           <div className="pd-year-nav">
@@ -162,7 +157,6 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
         </div>
       </div>
 
-      {/* Pixel Grid Card */}
       <div className="pd-card">
         {layout.gridStyle === 'classic' && (
           <div className="pd-classic-scroll">
@@ -229,7 +223,6 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
           </div>
         )}
 
-        {/* Legend with paired symbol + label */}
         <div className="pd-legend">
           {legend.map((item, idx) => {
             const bg = getMetricColor(metric, idx, journal.palette, theme.blank);
@@ -259,89 +252,73 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
         </div>
       </div>
 
-      {/* Selected Day Entry Detail Inspector */}
-      {!compactMode && (
-        <div className="pd-card pd-inspector">
-          <div className="pd-row-between" style={{ alignItems: 'flex-start' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {selectedEntry && selectedEntry.mood !== null && (
-                <MoodFace
-                  mood={selectedEntry.mood}
-                  color={journal.palette[selectedEntry.mood]}
-                  size={36}
-                />
-              )}
-              <div>
-                <div className="pd-inspector-date">{formatShortDate(selectedDateKey)}</div>
-                {selectedHasContent && selectedEntry ? (
-                  <div className="pd-inspector-meta pd-tabular">
-                    {selectedEntry.mood !== null && (
-                      <span>
-                        {layout.showSymbols ? `${MOOD_SYMBOLS[selectedEntry.mood]} ` : ''}
-                        {MOODS[selectedEntry.mood]}
-                      </span>
-                    )}
-                    {selectedEntry.sleep !== null && (
-                      <span>· {formatSleep(selectedEntry.sleep)}</span>
-                    )}
-                    {selectedEntry.energy !== null && <span>· E:{selectedEntry.energy}/5</span>}
-                    {selectedEntry.productivity !== null && (
-                      <span>· P:{selectedEntry.productivity}/5</span>
-                    )}
-                  </div>
-                ) : (
-                  <div className="pd-muted-xs">No entry logged for this date</div>
-                )}
-              </div>
-            </div>
-
-            {onEditDay && (
-              <button
-                type="button"
-                className="pd-btn-sm"
-                style={{
-                  background: theme.pale,
-                  color: layout.accentColor,
-                  borderColor: 'transparent',
-                }}
-                onClick={() => onEditDay(selectedDateKey)}
-              >
-                <Edit3 size={13} /> Edit
-              </button>
+      {/* Selected Day Inspector */}
+      <div className="pd-card pd-inspector">
+        <div className="pd-row-between" style={{ alignItems: 'flex-start' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {selectedEntry && selectedEntry.mood !== null && (
+              <MoodFace
+                mood={selectedEntry.mood}
+                color={journal.palette[selectedEntry.mood]}
+                size={36}
+              />
             )}
-          </div>
-
-          {selectedEntry && (selectedEntry.note.trim() || hasPixels(selectedEntry)) && (
-            <div className="pd-inspector-body" style={{ background: theme.cardAlt }}>
-              {hasPixels(selectedEntry) && selectedEntry.pixels && (
-                <div className="pd-thumb-frame" style={{ borderColor: theme.line, background: theme.card }}>
-                  <PixelThumb
-                    pixels={selectedEntry.pixels}
-                    moodPalette={journal.palette}
-                    size={56}
-                  />
-                </div>
-              )}
-              {selectedEntry.note.trim() ? (
-                <div className="pd-inspector-note-text">
-                  <FileText size={14} style={{ flexShrink: 0, marginTop: 2, opacity: 0.7 }} />
-                  <span>{selectedEntry.note}</span>
+            <div>
+              <div className="pd-inspector-date">{formatShortDate(selectedDateKey)}</div>
+              {selectedHasContent && selectedEntry ? (
+                <div className="pd-inspector-meta pd-tabular">
+                  {selectedEntry.mood !== null && (
+                    <span>
+                      {layout.showSymbols ? `${MOOD_SYMBOLS[selectedEntry.mood]} ` : ''}
+                      {MOODS[selectedEntry.mood]}
+                    </span>
+                  )}
+                  {selectedEntry.sleep !== null && <span>· {formatSleep(selectedEntry.sleep)}</span>}
+                  {selectedEntry.energy !== null && <span>· E:{selectedEntry.energy}/5</span>}
+                  {selectedEntry.productivity !== null && (
+                    <span>· F:{selectedEntry.productivity}/5</span>
+                  )}
                 </div>
               ) : (
-                <div className="pd-inspector-note-text pd-muted-xs">
-                  <Palette size={14} style={{ flexShrink: 0 }} />
-                  <span>Pixel drawing saved for this day</span>
-                </div>
+                <div className="pd-muted-xs">No entry logged for this date</div>
               )}
             </div>
+          </div>
+
+          {selectedEditable ? (
+            <button
+              type="button"
+              className="pd-btn-sm"
+              style={{
+                background: theme.pale,
+                color: layout.accentColor,
+                borderColor: 'transparent',
+              }}
+              onClick={() => onEditDay(selectedDateKey)}
+            >
+              <Edit3 size={13} /> Edit
+            </button>
+          ) : (
+            <span className="pd-lock-badge">
+              <Lock size={11} /> Locked
+            </span>
           )}
         </div>
-      )}
+
+        {selectedEntry?.note.trim() && (
+          <div className="pd-inspector-body" style={{ background: theme.cardAlt }}>
+            <div className="pd-inspector-note-text">
+              <FileText size={14} style={{ flexShrink: 0, marginTop: 2, opacity: 0.7 }} />
+              <span>{selectedEntry.note}</span>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Year Summary Stats */}
       {layout.showYearStats && (
         <div className="pd-card">
-          <div className="pd-stats-grid">
+          <div className="pd-stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
             <div className="pd-stat-box">
               <div className="pd-muted-xs">Best streak</div>
               <div className="pd-stat-val pd-tabular">{stats.bestStreak}d</div>
@@ -353,10 +330,6 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
             <div className="pd-stat-box">
               <div className="pd-muted-xs">Top mood</div>
               <div className="pd-stat-val">{stats.topMood}</div>
-            </div>
-            <div className="pd-stat-box">
-              <div className="pd-muted-xs">Drawings</div>
-              <div className="pd-stat-val pd-tabular">{stats.drawingsCount}</div>
             </div>
           </div>
 

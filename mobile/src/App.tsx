@@ -24,12 +24,14 @@ import {
   StandaloneNote,
   StreakReward,
   TabId,
+  TodaySectionId,
 } from './types';
 import { getReadableInk, THEMES } from './themes';
-import { isEntryEmpty, toDateKey } from './utils';
+import { canLogDate, isEntryEmpty, toDateKey } from './utils';
 import { computeBadges, computeGlobalStats, getCurrentWeekDays } from './badges';
 import { scheduleDailyReminder, sendTestNotification } from './notifications';
 import { AppLogo } from './components/AppLogo';
+import { OnboardingFlow } from './components/OnboardingFlow';
 import { TodayView } from './components/TodayView';
 import { YearGridView } from './components/YearGridView';
 import { NotesView } from './components/NotesView';
@@ -84,7 +86,7 @@ function loadJournal(): JournalData {
       };
     }
   } catch {
-    // fallback to clean journal
+    // fallback
   }
   return emptyJournal();
 }
@@ -93,14 +95,28 @@ function loadLayout(): LayoutConfig {
   try {
     const raw = localStorage.getItem(LAYOUT_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<LayoutConfig>;
-      const mergedOrder = parsed.todayOrder ? [...parsed.todayOrder] : [...DEFAULT_LAYOUT.todayOrder];
-      // Ensure newly added 'canvas' section appears for returning users
-      if (!mergedOrder.includes('canvas')) {
-        const moodIdx = mergedOrder.indexOf('mood');
-        mergedOrder.splice(moodIdx >= 0 ? moodIdx + 1 : 2, 0, 'canvas');
+      const parsed = JSON.parse(raw) as Partial<LayoutConfig> & { todayOrder?: string[] };
+      const validIds: TodaySectionId[] = [
+        'banner',
+        'streak',
+        'mood',
+        'note',
+        'habits',
+        'sleep',
+        'energy',
+        'productivity',
+      ];
+      const cleanedOrder = (parsed.todayOrder ?? DEFAULT_LAYOUT.todayOrder).filter(
+        (id): id is TodaySectionId => validIds.includes(id as TodaySectionId)
+      );
+      for (const id of validIds) {
+        if (!cleanedOrder.includes(id)) cleanedOrder.push(id);
       }
-      return { ...DEFAULT_LAYOUT, ...parsed, todayOrder: mergedOrder };
+      return {
+        ...DEFAULT_LAYOUT,
+        ...parsed,
+        todayOrder: cleanedOrder,
+      };
     }
   } catch {
     // fallback
@@ -210,6 +226,10 @@ export const App: React.FC = () => {
   };
 
   const handleUpdateDay = (key: string, entry: DayEntry) => {
+    if (!canLogDate(key)) {
+      showToast('You can only log today, yesterday, or 2 days ago');
+      return;
+    }
     mutateJournal((prev) => {
       const nextDays = { ...prev.days };
       if (isEntryEmpty(entry)) {
@@ -222,6 +242,10 @@ export const App: React.FC = () => {
   };
 
   const handleClearDay = (key: string) => {
+    if (!canLogDate(key)) {
+      showToast('Past entries older than 2 days are locked');
+      return;
+    }
     const previous = activeJournal.days[key];
     if (!previous) return;
     triggerHaptic();
@@ -235,25 +259,6 @@ export const App: React.FC = () => {
         ...prev,
         days: { ...prev.days, [key]: previous },
       }));
-    });
-  };
-
-  const handleClearCanvasWithUndo = (key: string, previousPixels: number[]) => {
-    showToast('Drawing cleared', () => {
-      mutateJournal((prev) => {
-        const cur = prev.days[key] ?? {
-          mood: null,
-          energy: null,
-          productivity: null,
-          sleep: null,
-          habits: [false, false, false] as [boolean, boolean, boolean],
-          note: '',
-        };
-        return {
-          ...prev,
-          days: { ...prev.days, [key]: { ...cur, pixels: previousPixels } },
-        };
-      });
     });
   };
 
@@ -337,15 +342,12 @@ export const App: React.FC = () => {
     try {
       const file = new File([json], filename, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: 'Pixel Diary Backup',
-          files: [file],
-        });
+        await navigator.share({ title: 'Pixel Diary Backup', files: [file] });
         showToast('Backup shared');
         return;
       }
     } catch {
-      // fall through to download / clipboard
+      // fall through
     }
 
     try {
@@ -385,7 +387,7 @@ export const App: React.FC = () => {
         standaloneNotes: Array.isArray(parsed.standaloneNotes) ? parsed.standaloneNotes : [],
         streakRewards: Array.isArray(parsed.streakRewards) ? parsed.streakRewards : [],
       });
-      showToast('Journal imported', () => setPersonalJournal(previous));
+      showToast('Backup restored', () => setPersonalJournal(previous));
     } catch {
       showToast('Could not parse JSON file');
     }
@@ -394,13 +396,36 @@ export const App: React.FC = () => {
   const handleDeleteAllData = () => {
     const previous = activeJournal;
     setPersonalJournal(emptyJournal());
-    showToast('All journal data deleted', () => setPersonalJournal(previous));
+    showToast('All diary data deleted', () => setPersonalJournal(previous));
   };
-
-  const isSplitEligible = tab === 'today' || tab === 'year';
 
   return (
     <div className="pd-shell">
+      {/* Starting Interview / Onboarding Flow */}
+      {!layout.onboardingComplete && (
+        <OnboardingFlow
+          initialName={layout.userName}
+          initialPalette={activeJournal.palette}
+          initialTheme={layout.theme}
+          accentColor={layout.accentColor}
+          theme={theme}
+          onComplete={({ userName, palette, theme: pickedTheme }) => {
+            setPersonalJournal((prev) => ({ ...prev, palette }));
+            setLayout((prev) => ({
+              ...prev,
+              userName,
+              theme: pickedTheme,
+              onboardingComplete: true,
+            }));
+            setTab('today');
+            showToast(userName ? `Welcome, ${userName}!` : 'You’re all set!');
+          }}
+          onSkip={() => {
+            setLayout((prev) => ({ ...prev, onboardingComplete: true }));
+          }}
+        />
+      )}
+
       {/* Tablet / Desktop Navigation Rail (>= 600px) */}
       <aside className="pd-rail" aria-label="Primary navigation">
         <div className="pd-rail-logo" title="Pixel Diary">
@@ -444,7 +469,7 @@ export const App: React.FC = () => {
             <div>
               <div className="pd-app-title">Pixel Diary</div>
               {!layout.compactHeader && (
-                <div className="pd-app-sub">Private · Offline · Year in Pixels</div>
+                <div className="pd-app-sub">Private · Offline</div>
               )}
             </div>
           </div>
@@ -454,7 +479,7 @@ export const App: React.FC = () => {
               type="button"
               className="pd-icon-btn pd-topbar-export"
               onClick={() => setTab('export')}
-              aria-label="Export PDF or JSON backup"
+              aria-label="Export PDF or backup"
               title="Export PDF & Backup"
             >
               <FileDown size={17} />
@@ -476,54 +501,46 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        <main className={`pd-main ${isSplitEligible ? 'is-split-enabled' : ''}`}>
-          {/* Desktop Split View (>= 1024px): Year Grid sits beside Today Editor */}
-          {isSplitEligible ? (
-            <div className="pd-split-grid">
-              <section
-                className={`pd-split-editor ${tab === 'today' ? 'is-active-pane' : ''}`}
-                aria-label="Daily entry editor"
-              >
-                <TodayView
-                  dateKey={dateKey}
-                  onChangeDate={(k) => {
-                    setDateKey(k);
-                    setYear(Number(k.slice(0, 4)));
-                  }}
-                  journal={activeJournal}
-                  onUpdateDay={handleUpdateDay}
-                  onClearDay={handleClearDay}
-                  onClearCanvasWithUndo={handleClearCanvasWithUndo}
-                  onOpenAwards={() => setTab('awards')}
-                  layout={layout}
-                  theme={theme}
-                  onHaptic={triggerHaptic}
-                />
-              </section>
-              <section
-                className={`pd-split-calendar ${tab === 'year' ? 'is-active-pane' : ''}`}
-                aria-label="Year in pixels grid"
-              >
-                <YearGridView
-                  year={year}
-                  onChangeYear={setYear}
-                  selectedDateKey={dateKey}
-                  onSelectDay={(k) => {
-                    triggerHaptic();
-                    setDateKey(k);
-                    if (window.innerWidth < 1024) setTab('today');
-                  }}
-                  onEditDay={(k) => {
-                    setDateKey(k);
-                    setTab('today');
-                  }}
-                  journal={activeJournal}
-                  layout={layout}
-                  theme={theme}
-                />
-              </section>
+        <main className="pd-main">
+          {tab === 'today' && (
+            <div className="pd-single-col">
+              <TodayView
+                dateKey={dateKey}
+                onChangeDate={(k) => {
+                  setDateKey(k);
+                  setYear(Number(k.slice(0, 4)));
+                }}
+                journal={activeJournal}
+                onUpdateDay={handleUpdateDay}
+                onClearDay={handleClearDay}
+                onOpenAwards={() => setTab('awards')}
+                layout={layout}
+                theme={theme}
+                onHaptic={triggerHaptic}
+              />
             </div>
-          ) : null}
+          )}
+
+          {tab === 'year' && (
+            <div className="pd-year-col">
+              <YearGridView
+                year={year}
+                onChangeYear={setYear}
+                selectedDateKey={dateKey}
+                onSelectDay={(k) => {
+                  triggerHaptic();
+                  setDateKey(k);
+                }}
+                onEditDay={(k) => {
+                  setDateKey(k);
+                  setTab('today');
+                }}
+                journal={activeJournal}
+                layout={layout}
+                theme={theme}
+              />
+            </div>
+          )}
 
           {tab === 'notes' && (
             <div className="pd-single-col">
@@ -586,7 +603,7 @@ export const App: React.FC = () => {
                 }
                 onApplyPalettePreset={(colors) => {
                   mutateJournal((prev) => ({ ...prev, palette: [...colors] }));
-                  showToast('Palette updated');
+                  showToast('Mood colors updated');
                 }}
                 onUpdateHabitLabel={(idx, label) =>
                   mutateJournal((prev) => {
@@ -598,6 +615,9 @@ export const App: React.FC = () => {
                 onExportJson={handleExportJson}
                 onImportJson={handleImportJson}
                 onOpenExport={() => setTab('export')}
+                onReplayOnboarding={() =>
+                  setLayout((prev) => ({ ...prev, onboardingComplete: false }))
+                }
                 onDeleteAllData={handleDeleteAllData}
                 onToggleReminder={async (enabled, time) => {
                   const res = await scheduleDailyReminder(enabled, time, gStats.currentStreak);

@@ -278,28 +278,327 @@ textarea:focus-visible {
   }
 }
 
-/* Desktop Breakpoint (>= 1024px): Side-by-side Year Grid + Editor */
+/* Desktop Breakpoint (>= 1024px): keep Today focused, give Year grid extra room */
+.pd-year-col {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+}
+
 @media (min-width: 1024px) {
-  .pd-main.is-split-enabled {
-    max-width: 1260px;
+  .pd-main {
+    max-width: 900px;
   }
+}
 
-  .pd-split-grid {
-    display: grid;
-    grid-template-columns: minmax(370px, 440px) minmax(0, 1fr);
-    gap: 20px;
-    align-items: start;
-  }
+/* =========================================================
+   Onboarding Starting Interview
+   ========================================================= */
 
-  .pd-split-editor,
-  .pd-split-calendar {
-    display: block;
-  }
+.pd-onboard-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+}
 
-  .pd-split-calendar {
-    position: sticky;
-    top: 76px;
-  }
+.pd-onboard-card {
+  width: 100%;
+  max-width: 480px;
+  border-radius: 24px;
+  border: 1px solid;
+  padding: 24px 22px;
+  box-shadow: 0 20px 60px rgba(24, 20, 40, 0.14);
+}
+
+.pd-onboard-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pd-onboard-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.pd-onboard-dot.is-active {
+  width: 22px;
+}
+
+.pd-onboard-step {
+  display: flex;
+  flex-direction: column;
+}
+
+.pd-onboard-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.pd-onboard-title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.pd-onboard-sub {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.pd-onboard-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pd-onboard-input {
+  font-size: 16px;
+  padding: 13px 14px;
+  border-radius: 14px;
+}
+
+.pd-onboard-rule {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.pd-onboard-moods {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.pd-onboard-mood-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.pd-onboard-mood-btn:active {
+  transform: scale(0.95);
+}
+
+.pd-onboard-assign-box {
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid;
+}
+
+.pd-custom-color-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.pd-onboard-swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+.pd-onboard-swatch {
+  aspect-ratio: 1;
+  min-height: 36px;
+  border-radius: 11px;
+  border: 2px solid;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease;
+}
+
+.pd-onboard-swatch.is-selected {
+  transform: scale(1.08);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+}
+
+.pd-onboard-summary {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid;
+  text-align: center;
+}
+
+.pd-onboard-preview-row {
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+}
+
+.pd-onboard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 24px;
+}
+
+/* =========================================================
+   3-Day Logging Window Switcher & Lock State
+   ========================================================= */
+
+.pd-day-window-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.pd-day-window-btn {
+  min-height: 38px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  border: 1.5px solid;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.pd-day-window-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.pd-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--pd-card-alt);
+  color: var(--pd-muted);
+  border: 1px solid var(--pd-line);
+}
+
+.pd-lock-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+}
+
+.pd-card.is-locked-card {
+  opacity: 0.62;
+}
+
+.pd-card.is-locked-card button:disabled,
+.pd-card.is-locked-card textarea:disabled {
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   Simple Settings: Mood Color Picker Rows & Accordion
+   ========================================================= */
+
+.pd-mood-color-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pd-mood-color-row-wrap {
+  border-radius: 14px;
+  border: 1.5px solid transparent;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.pd-mood-color-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  min-height: 52px;
+}
+
+.pd-color-pill-preview {
+  font-size: 11px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.pd-mood-color-drawer {
+  padding: 4px 12px 12px;
+}
+
+.pd-custom-picker-row {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pd-details-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.pd-details-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 16px;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pd-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pd-details-card[open] .pd-details-summary svg {
+  transform: rotate(180deg);
+}
+
+.pd-details-summary svg {
+  transition: transform 0.18s ease;
+}
+
+.pd-details-body {
+  padding: 0 16px 16px;
 }
 
 /* =========================================================
@@ -1108,8 +1407,224 @@ textarea:focus-visible {
 }
 
 /* =========================================================
-   Export & PDF Preview View
+   Export & Bullet-Journal US Letter PDF Preview
    ========================================================= */
+
+.pd-bujo-sheet {
+  background-color: #FFFFFF;
+  background-image: radial-gradient(#CFCBD4 0.9px, transparent 0.9px);
+  background-size: 13px 13px;
+  background-position: 6px 6px;
+  color: #1E1B24;
+  border: 1px solid #D8D4DC;
+  border-radius: 12px;
+  padding: 18px 16px 16px;
+  box-shadow: 0 6px 20px rgba(34, 30, 40, 0.08);
+  aspect-ratio: 8.5 / 11;
+  max-width: 440px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pd-bujo-title {
+  text-align: center;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(19px, 4.6vw, 28px);
+  letter-spacing: -0.01em;
+  color: #1E1B24;
+  margin-bottom: 12px;
+  line-height: 1.1;
+}
+
+.pd-bujo-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.25fr 0.9fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.pd-bujo-grid-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.pd-bujo-month-row,
+.pd-bujo-row {
+  display: grid;
+  grid-template-columns: 14px repeat(12, 1fr);
+  align-items: center;
+}
+
+.pd-bujo-month-row {
+  margin-bottom: 3px;
+}
+
+.pd-bujo-day-spacer {
+  display: block;
+}
+
+.pd-bujo-month-lbl {
+  text-align: center;
+  font-size: clamp(6.5px, 1.4vw, 8.5px);
+  font-weight: 700;
+  color: #1E1B24;
+}
+
+.pd-bujo-grid-rows {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #1E1B24;
+  background: #FFFFFF;
+}
+
+.pd-bujo-row {
+  border-bottom: 0.5px solid #1E1B24;
+}
+
+.pd-bujo-row:last-child {
+  border-bottom: none;
+}
+
+.pd-bujo-day-lbl {
+  font-size: clamp(5.5px, 1.1vw, 7px);
+  text-align: right;
+  padding-right: 3px;
+  color: #1E1B24;
+  line-height: 1;
+  background: #FFFFFF;
+  border-right: 0.5px solid #1E1B24;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.pd-bujo-cell {
+  aspect-ratio: 1;
+  border-right: 0.5px solid #1E1B24;
+  font-size: clamp(5px, 1vw, 6.5px);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.pd-bujo-cell:last-child {
+  border-right: none;
+}
+
+.pd-bujo-cell.is-invalid {
+  background: #F1EFEF;
+}
+
+.pd-bujo-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  padding-top: 26%;
+  padding-bottom: 6px;
+}
+
+.pd-bujo-legend {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 2vw, 13px);
+}
+
+.pd-bujo-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pd-bujo-swatch {
+  width: clamp(12px, 2.8vw, 16px);
+  height: clamp(12px, 2.8vw, 16px);
+  border: 1px solid #1E1B24;
+  flex-shrink: 0;
+  font-size: 8px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pd-bujo-legend-text {
+  flex: 1;
+  font-size: clamp(7.5px, 1.8vw, 10.5px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  border-bottom: 1px solid #1E1B24;
+  padding-bottom: 2px;
+  line-height: 1.1;
+}
+
+.pd-bujo-year-box-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.pd-bujo-year-lbl {
+  font-size: clamp(8px, 1.8vw, 10.5px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #1E1B24;
+  margin-bottom: 4px;
+}
+
+.pd-bujo-year-box {
+  width: 78%;
+  border: 1.2px solid #1E1B24;
+  background: #FFFFFF;
+  color: #B84A39;
+  text-align: center;
+  font-size: clamp(11px, 2.6vw, 15px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  padding: 5px 6px;
+}
+
+.pd-export-cta-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.pd-export-cta-row .pd-primary-btn-lg {
+  flex: 1;
+}
+
+.pd-share-btn-lg {
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 14px;
+  border: 1.5px solid var(--pd-line);
+  background: var(--pd-card-alt);
+  color: var(--pd-ink);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: background 0.14s ease, transform 0.1s ease;
+}
+
+.pd-share-btn-lg:active {
+  transform: scale(0.97);
+}
 
 .pd-range-inputs {
   display: grid;
@@ -1122,72 +1637,6 @@ textarea:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.pd-pdf-preview {
-  border-radius: 14px;
-  border: 1px solid #DDD3C3;
-  padding: 16px 14px 12px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
-}
-
-.pd-pdf-preview-title {
-  text-align: center;
-  font-size: 14px;
-  font-weight: 700;
-  margin-bottom: 10px;
-}
-
-.pd-pdf-preview-grid {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-  gap: 3px;
-  max-width: 300px;
-  margin: 0 auto;
-}
-
-.pd-pdf-preview-col {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.pd-pdf-preview-cell {
-  width: 100%;
-  aspect-ratio: 1.6;
-  border-radius: 1.5px;
-  border: 0.5px solid;
-}
-
-.pd-pdf-preview-empty {
-  width: 100%;
-  aspect-ratio: 1.6;
-}
-
-.pd-pdf-preview-legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px 12px;
-  margin-top: 12px;
-}
-
-.pd-pdf-legend-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 10.5px;
-  font-weight: 700;
-}
-
-.pd-pdf-legend-dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 9px;
 }
 
 .pd-toggle-list {

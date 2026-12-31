@@ -1,10 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Calendar, Edit3, Pin, Plus, Search, Tag, Trash2, X } from 'lucide-react';
 import { JournalData, LayoutConfig, MOOD_SYMBOLS, MOODS, StandaloneNote } from '../types';
-import { formatShortDate, hasPixels } from '../utils';
+import { formatShortDate } from '../utils';
 import { getReadableInk, ThemeTokens } from '../themes';
 import { MoodFace } from './MoodFace';
-import { PixelThumb } from './PixelCanvas';
 
 interface NotesViewProps {
   journal: JournalData;
@@ -56,7 +55,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const dailyNotes = useMemo(() => {
     const entries = Object.entries(journal.days)
-      .filter(([, e]) => e.note.trim().length > 0 || hasPixels(e))
+      .filter(([, e]) => e.note.trim().length > 0)
       .sort(([a], [b]) => b.localeCompare(a));
     if (!q) return entries;
     return entries.filter(([dateKey, e]) => {
@@ -112,7 +111,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   return (
     <div className="pd-stack">
-      {/* Search + Sub-tabs */}
       <div className="pd-card">
         <div className="pd-row-between" style={{ marginBottom: 12 }}>
           <div className="pd-segment" role="tablist">
@@ -168,31 +166,20 @@ export const NotesView: React.FC<NotesViewProps> = ({
             aria-label="Search notes"
           />
           {query && (
-            <button
-              type="button"
-              className="pd-clear-search"
-              onClick={() => setQuery('')}
-              aria-label="Clear search"
-            >
+            <button type="button" className="pd-clear-search" onClick={() => setQuery('')} aria-label="Clear search">
               <X size={14} />
             </button>
           )}
         </div>
       </div>
 
-      {/* Quick Note Editor Card */}
       {editing && (
         <div className="pd-card pd-note-editor" style={{ borderColor: layout.accentColor }}>
           <div className="pd-row-between" style={{ marginBottom: 8 }}>
             <span className="pd-section-title" style={{ marginBottom: 0 }}>
               {journal.standaloneNotes.some((n) => n.id === editing.id) ? 'Edit Note' : 'New Note'}
             </span>
-            <button
-              type="button"
-              className="pd-icon-btn"
-              onClick={() => setEditing(null)}
-              aria-label="Close note editor"
-            >
+            <button type="button" className="pd-icon-btn" onClick={() => setEditing(null)} aria-label="Close">
               <X size={16} />
             </button>
           </div>
@@ -235,18 +222,12 @@ export const NotesView: React.FC<NotesViewProps> = ({
           {editing.tags.length > 0 && (
             <div className="pd-chip-row" style={{ marginTop: 8 }}>
               {editing.tags.map((t) => (
-                <span
-                  key={t}
-                  className="pd-chip pd-chip-sm"
-                  style={{ background: theme.pale, color: layout.accentColor }}
-                >
+                <span key={t} className="pd-chip pd-chip-sm" style={{ background: theme.pale, color: layout.accentColor }}>
                   #{t}
                   <button
                     type="button"
                     className="pd-chip-x"
-                    onClick={() =>
-                      setEditing({ ...editing, tags: editing.tags.filter((x) => x !== t) })
-                    }
+                    onClick={() => setEditing({ ...editing, tags: editing.tags.filter((x) => x !== t) })}
                     aria-label={`Remove tag ${t}`}
                   >
                     ×
@@ -264,13 +245,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   type="button"
                   className={`pd-color-dot ${editing.color === c.id ? 'is-selected' : ''}`}
                   style={{
-                    background:
-                      c.id === 'default' ? theme.blank : c.tint.replace(/0\.\d+\)/, '0.75)'),
+                    background: c.id === 'default' ? theme.blank : c.tint.replace(/0\.\d+\)/, '0.75)'),
                     borderColor: editing.color === c.id ? layout.accentColor : theme.line,
                   }}
                   onClick={() => setEditing({ ...editing, color: c.id })}
                   title={c.label}
-                  aria-label={`${c.label} note color`}
                 />
               ))}
             </div>
@@ -278,9 +257,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               <button
                 type="button"
                 className="pd-btn-sm"
-                style={
-                  editing.pinned ? { background: theme.pale, color: layout.accentColor } : undefined
-                }
+                style={editing.pinned ? { background: theme.pale, color: layout.accentColor } : undefined}
                 onClick={() => setEditing({ ...editing, pinned: !editing.pinned })}
               >
                 <Pin size={13} /> {editing.pinned ? 'Pinned' : 'Pin'}
@@ -298,16 +275,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
         </div>
       )}
 
-      {/* Quick Notes List */}
       {subTab === 'quick' && (
         <>
           {quickNotes.length === 0 ? (
             <div className="pd-card pd-empty-state">
               <Edit3 size={28} color={theme.muted} />
               <div className="pd-empty-title">No quick notes yet</div>
-              <div className="pd-muted-xs">
-                Tap "New" to jot down ideas, gratitude lists, or reminders.
-              </div>
+              <div className="pd-muted-xs">Tap "New" to jot down ideas, lists, or reminders.</div>
             </div>
           ) : (
             quickNotes.map((note) => {
@@ -324,20 +298,10 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       <span className="pd-note-title">{note.title}</span>
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        className="pd-icon-btn-sm"
-                        onClick={() => setEditing(note)}
-                        aria-label="Edit note"
-                      >
+                      <button type="button" className="pd-icon-btn-sm" onClick={() => setEditing(note)} aria-label="Edit note">
                         <Edit3 size={14} />
                       </button>
-                      <button
-                        type="button"
-                        className="pd-icon-btn-sm"
-                        onClick={() => onDeleteNote(note.id)}
-                        aria-label="Delete note"
-                      >
+                      <button type="button" className="pd-icon-btn-sm" onClick={() => onDeleteNote(note.id)} aria-label="Delete note">
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -346,11 +310,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   {note.tags.length > 0 && (
                     <div className="pd-chip-row" style={{ marginTop: 8 }}>
                       {note.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="pd-chip pd-chip-sm"
-                          style={{ background: theme.pale, color: layout.accentColor }}
-                        >
+                        <span key={t} className="pd-chip pd-chip-sm" style={{ background: theme.pale, color: layout.accentColor }}>
                           #{t}
                         </span>
                       ))}
@@ -363,16 +323,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
         </>
       )}
 
-      {/* Daily Notes & Drawings Timeline */}
       {subTab === 'daily' && (
         <>
           {dailyNotes.length === 0 ? (
             <div className="pd-card pd-empty-state">
               <Calendar size={28} color={theme.muted} />
-              <div className="pd-empty-title">No daily notes or drawings yet</div>
-              <div className="pd-muted-xs">
-                Write a note or sketch a 16×16 pixel memory in Today to see it here.
-              </div>
+              <div className="pd-empty-title">No daily notes yet</div>
+              <div className="pd-muted-xs">Write a note in the Today tab to see it here.</div>
             </div>
           ) : (
             dailyNotes.map(([dateKey, entry]) => (
@@ -396,34 +353,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   </div>
                   <span className="pd-muted-xs pd-tabular">{dateKey}</span>
                 </div>
-
-                <div className="pd-timeline-content">
-                  {hasPixels(entry) && entry.pixels && (
-                    <div className="pd-thumb-frame" style={{ borderColor: theme.line, background: theme.cardAlt }}>
-                      <PixelThumb
-                        pixels={entry.pixels}
-                        moodPalette={journal.palette}
-                        size={48}
-                      />
-                    </div>
-                  )}
-                  {entry.note.trim() ? (
-                    <p className="pd-note-body" style={{ textAlign: 'left', margin: 0 }}>
-                      {entry.note}
-                    </p>
-                  ) : (
-                    <span className="pd-muted-xs">16×16 pixel drawing</span>
-                  )}
-                </div>
-
+                <p className="pd-note-body" style={{ textAlign: 'left' }}>
+                  {entry.note}
+                </p>
                 {(entry.tags ?? []).length > 0 && (
                   <div className="pd-chip-row" style={{ marginTop: 8 }}>
                     {(entry.tags ?? []).map((t) => (
-                      <span
-                        key={t}
-                        className="pd-chip pd-chip-sm"
-                        style={{ background: theme.pale, color: layout.accentColor }}
-                      >
+                      <span key={t} className="pd-chip pd-chip-sm" style={{ background: theme.pale, color: layout.accentColor }}>
                         #{t}
                       </span>
                     ))}

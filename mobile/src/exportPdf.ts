@@ -1,16 +1,16 @@
-import { getPixelDrawPalette, JournalData, MOODS, PIXEL_GRID_SIZE } from './types';
-import { computeYearStats, daysInMonth, hasPixels, isEntryEmpty } from './utils';
+import { JournalData, MOODS } from './types';
+import { computeYearStats, daysInMonth, isEntryEmpty } from './utils';
 import { getReadableInk } from './themes';
 
 export interface PdfExportOptions {
   year: number;
+  userName?: string;
   range: 'year' | 'last30' | 'custom';
   startDate?: string;
   endDate?: string;
   includePoster: boolean;
   includeSummary: boolean;
   includeJournal: boolean;
-  includeDrawings: boolean;
   includeSymbols: boolean;
 }
 
@@ -25,8 +25,26 @@ function hexToRgb(hex: string): [number, number, number] {
   return [r, g, b];
 }
 
+/** Darken very bright colors (like yellow) so legend label text stays crisp on white paper. */
+function getLegendTextColor(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#1E1B24';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (lum > 0.72) {
+    // Shift bright colors slightly deeper for clean print legibility
+    const factor = 0.62;
+    const dr = Math.round(r * factor).toString(16).padStart(2, '0');
+    const dg = Math.round(g * factor).toString(16).padStart(2, '0');
+    const db = Math.round(b * factor).toString(16).padStart(2, '0');
+    return `#${dr}${dg}${db}`;
+  }
+  return hex;
+}
+
 function pdfTextEscape(raw: string): string {
-  // Built-in Helvetica covers ASCII / basic printable Latin cleanly
   const normalized = raw
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
@@ -60,11 +78,15 @@ function wrapText(text: string, maxChars: number): string[] {
   return out;
 }
 
+/**
+ * Pure zero-dependency PDF 1.4 builder.
+ * Page size: US Letter (8.5" x 11" = 612 x 792 pt) for crisp home printing.
+ */
 class PdfBuilder {
   private pages: string[] = [];
   private current: string[] = [];
-  readonly width = 595.28; // A4 pt
-  readonly height = 841.89; // A4 pt
+  readonly width = 612; // 8.5 in * 72 pt
+  readonly height = 792; // 11 in * 72 pt
 
   newPage() {
     if (this.current.length > 0) {
@@ -77,7 +99,34 @@ class PdfBuilder {
     return this.height - topY;
   }
 
-  rect(x: number, topY: number, w: number, h: number, fillHex?: string, strokeHex?: string, lw = 0.5) {
+  /** Draw a clean bullet-journal dot grid across the US Letter page. */
+  dotGrid(spacing = 20, radius = 0.85, hex = '#CFCBD4') {
+    const [r, g, b] = hexToRgb(hex);
+    const cmds: string[] = [`${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg`];
+    const startX = 16;
+    const startY = 16;
+    for (let y = startY; y < this.height - 8; y += spacing) {
+      const py = this.height - y;
+      for (let x = startX; x < this.width - 8; x += spacing) {
+        // Tiny square dot is ultra-fast, tiny file size, and crisp in every PDF renderer
+        cmds.push(
+          `${(x - radius).toFixed(1)} ${(py - radius).toFixed(1)} ${(radius * 2).toFixed(1)} ${(radius * 2).toFixed(1)} re`
+        );
+      }
+    }
+    cmds.push('f');
+    this.current.push(cmds.join(' '));
+  }
+
+  rect(
+    x: number,
+    topY: number,
+    w: number,
+    h: number,
+    fillHex?: string,
+    strokeHex?: string,
+    lw = 0.75
+  ) {
     const by = this.height - (topY + h);
     const cmds: string[] = [];
     if (fillHex) {
@@ -95,26 +144,36 @@ class PdfBuilder {
     this.current.push(cmds.join(' '));
   }
 
+  line(x1: number, topY1: number, x2: number, topY2: number, hex = '#1E1B24', lw = 1) {
+    const [r, g, b] = hexToRgb(hex);
+    this.current.push(
+      `${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} RG ${lw.toFixed(2)} w ${x1.toFixed(2)} ${this.y(topY1).toFixed(2)} m ${x2.toFixed(2)} ${this.y(topY2).toFixed(2)} l S`
+    );
+  }
+
   text(
     str: string,
     x: number,
     topY: number,
     size: number,
-    hex = '#221E28',
-    bold = false,
+    hex = '#1E1B24',
+    font: 'regular' | 'bold' | 'script' | 'spaced' = 'regular',
     align: 'left' | 'center' | 'right' = 'left',
     boxWidth = 0
   ) {
     const [r, g, b] = hexToRgb(hex);
     const safe = pdfTextEscape(str);
-    const estWidth = str.length * size * (bold ? 0.56 : 0.5);
+    const charFactor = font === 'bold' || font === 'spaced' ? 0.56 : font === 'script' ? 0.48 : 0.5;
+    const tc = font === 'spaced' ? 1.6 : 0;
+    const estWidth = str.length * size * charFactor + Math.max(0, str.length - 1) * tc;
     let drawX = x;
     if (align === 'center' && boxWidth > 0) drawX = x + (boxWidth - estWidth) / 2;
     else if (align === 'right' && boxWidth > 0) drawX = x + boxWidth - estWidth;
-    const baselineY = this.y(topY + size * 0.8);
-    const font = bold ? '/F2' : '/F1';
+    const baselineY = this.y(topY + size * 0.78);
+    const fontKey = font === 'bold' || font === 'spaced' ? '/F2' : font === 'script' ? '/F3' : '/F1';
+    const tcCmd = tc > 0 ? `${tc.toFixed(2)} Tc ` : '0 Tc ';
     this.current.push(
-      `BT ${font} ${size.toFixed(1)} Tf ${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg 1 0 0 1 ${drawX.toFixed(2)} ${baselineY.toFixed(2)} Tm (${safe}) Tj ET`
+      `BT ${fontKey} ${size.toFixed(1)} Tf ${tcCmd}${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg 1 0 0 1 ${drawX.toFixed(2)} ${baselineY.toFixed(2)} Tm (${safe}) Tj ET`
     );
   }
 
@@ -128,21 +187,20 @@ class PdfBuilder {
     const objects: string[] = [];
     const addObj = (body: string) => {
       objects.push(body);
-      return objects.length; // 1-indexed
+      return objects.length;
     };
 
-    const catalogId = addObj(''); // placeholder
-    const pagesId = addObj(''); // placeholder
+    const catalogId = addObj('');
+    const pagesId = addObj('');
     const fontRegularId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
     const fontBoldId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+    const fontScriptId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Times-BoldItalic >>');
 
     const pageIds: number[] = [];
     for (const stream of this.pages) {
-      const contentId = addObj(
-        `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`
-      );
+      const contentId = addObj(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
       const pageId = addObj(
-        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${this.width.toFixed(2)} ${this.height.toFixed(2)}] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`
+        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${this.width} ${this.height}] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R /F3 ${fontScriptId} 0 R >> >> /Contents ${contentId} 0 R >>`
       );
       pageIds.push(pageId);
     }
@@ -174,7 +232,6 @@ class PdfBuilder {
 export function generateDiaryPdf(journal: JournalData, opts: PdfExportOptions): Uint8Array {
   const doc = new PdfBuilder();
   const stats = computeYearStats(journal, opts.year);
-  const drawPalette = getPixelDrawPalette(journal.palette);
   const monthLetters = 'JFMAMJJASOND'.split('');
 
   let hasAnyPage = false;
@@ -183,144 +240,182 @@ export function generateDiaryPdf(journal: JournalData, opts: PdfExportOptions): 
     hasAnyPage = true;
   };
 
-  // Page 1: Year-in-Pixels Poster
+  // Page 1: Bullet-Journal US Letter "Year in Pixels" Poster
   if (opts.includePoster) {
     ensurePage();
-    doc.rect(0, 0, doc.width, doc.height, '#FAF5EC');
-    doc.text(`My ${opts.year} in Pixels`, 0, 38, 22, '#221E28', true, 'center', doc.width);
-    doc.text(
-      `Pixel Diary  *  ${stats.loggedDays}/${stats.totalDays} days logged  *  Best streak: ${stats.bestStreak}d`,
-      0,
-      66,
-      10,
-      '#5D5663',
-      false,
-      'center',
-      doc.width
-    );
+    doc.rect(0, 0, doc.width, doc.height, '#FFFFFF');
+    doc.dotGrid(20, 0.85, '#CFCBD4');
 
-    const gridW = 12 * 36 + 24;
-    const startX = (doc.width - gridW) / 2;
-    const startY = 98;
-    const cellW = 34;
-    const cellH = 19;
-    const gap = 2;
+    // Centered Display Heading
+    const heading = opts.userName?.trim()
+      ? `${opts.userName.trim()}'s Year in Pixels`
+      : 'Year in Pixels';
+    const titleSize = heading.length > 18 ? 38 : 46;
+    doc.text(heading, 0, 32, titleSize, '#1E1B24', 'script', 'center', doc.width);
 
-    // Month column headers
+    // Left column: 12 x 31 crisp square pixel grid
+    const cell = 19.5; // square pixels (234pt wide x 604.5pt tall)
+    const gridX = 88;
+    const gridY = 128;
+
+    // Month letters across top: J F M A M J J A S O N D
     for (let m = 0; m < 12; m++) {
       doc.text(
         monthLetters[m],
-        startX + 24 + m * (cellW + gap),
-        startY - 14,
-        9.5,
-        '#221E28',
-        true,
+        gridX + m * cell,
+        gridY - 17,
+        10.5,
+        '#1E1B24',
+        'bold',
         'center',
-        cellW
+        cell
       );
     }
 
+    // Day numbers 1..31 down left + 12x31 square grid
     for (let day = 1; day <= 31; day++) {
-      const ry = startY + (day - 1) * (cellH + gap);
-      doc.text(String(day), startX, ry + 5, 8, '#5D5663', false, 'right', 18);
+      const ry = gridY + (day - 1) * cell;
+      doc.text(String(day), gridX - 24, ry + 5.5, 8.5, '#1E1B24', 'regular', 'right', 18);
+
       for (let m = 0; m < 12; m++) {
-        const cx = startX + 24 + m * (cellW + gap);
+        const cx = gridX + m * cell;
         const dim = daysInMonth(opts.year, m);
-        if (day > dim) continue;
+        if (day > dim) {
+          // Subtle light gray block for non-existent dates (e.g. Feb 30, Apr 31)
+          doc.rect(cx, ry, cell, cell, '#F1EFEF', '#D8D4DC', 0.45);
+          continue;
+        }
         const key = `${opts.year}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         const e = journal.days[key];
         const hasMood = e && e.mood !== null && e.mood >= 0 && e.mood < 5;
-        const fill = hasMood ? journal.palette[e.mood!] : '#FFFDF8';
-        doc.rect(cx, ry, cellW, cellH, fill, '#DDD3C3', 0.5);
+        const fill = hasMood ? journal.palette[e.mood!] : '#FFFFFF';
+        doc.rect(cx, ry, cell, cell, fill, '#1E1B24', 0.75);
         if (hasMood && opts.includeSymbols) {
-          const ink = getReadableInk(fill);
-          doc.text(PDF_MARKS[e.mood!], cx, ry + 4.5, 9, ink, true, 'center', cellW);
-        } else if (e && !isEntryEmpty(e)) {
-          doc.rect(cx + cellW / 2 - 2, ry + cellH / 2 - 2, 4, 4, '#5D5663');
+          doc.text(
+            PDF_MARKS[e.mood!],
+            cx,
+            ry + 5,
+            9.5,
+            getReadableInk(fill),
+            'bold',
+            'center',
+            cell
+          );
         }
       }
     }
 
-    // Legend row
-    const ly = startY + 31 * (cellH + gap) + 18;
-    const itemW = 86;
-    const lx0 = (doc.width - itemW * 5) / 2;
-    for (let i = 0; i < 5; i++) {
-      const ix = lx0 + i * itemW;
-      const hex = journal.palette[i];
-      doc.rect(ix, ly, 16, 16, hex, '#DDD3C3', 0.5);
-      if (opts.includeSymbols) {
-        doc.text(PDF_MARKS[i], ix, ly + 3.5, 9, getReadableInk(hex), true, 'center', 16);
-      }
-      doc.text(MOODS[i], ix + 22, ly + 3.5, 10, '#221E28', false);
-    }
+    // Outer crisp black frame around the 12x31 grid
+    doc.rect(gridX, gridY, cell * 12, cell * 31, undefined, '#1E1B24', 1.1);
 
+    // Right column: Vertical bullet-journal legend with colored labels & underlines
+    const legendX = 374;
+    const legendY = 236;
+    const rowStep = 42;
+    const swatch = 20;
+    const lineEndX = 534;
+
+    const legendItems: { label: string; color: string; symbol: string; isEmpty?: boolean }[] = [
+      { label: 'UNLOGGED', color: '#FFFFFF', symbol: '', isEmpty: true },
+      ...MOODS.map((m, i) => ({
+        label: m.toUpperCase(),
+        color: journal.palette[i],
+        symbol: PDF_MARKS[i],
+      })),
+    ];
+
+    legendItems.forEach((item, idx) => {
+      const iy = legendY + idx * rowStep;
+      // Square swatch
+      doc.rect(legendX, iy, swatch, swatch, item.color, '#1E1B24', 0.9);
+      if (opts.includeSymbols && item.symbol) {
+        doc.text(
+          item.symbol,
+          legendX,
+          iy + 4.5,
+          10.5,
+          getReadableInk(item.color),
+          'bold',
+          'center',
+          swatch
+        );
+      }
+      // Label text in matching mood color (darkened if very bright yellow for readability)
+      const labelColor = item.isEmpty ? '#1E1B24' : getLegendTextColor(item.color);
+      doc.text(item.label, legendX + swatch + 14, iy + 3, 13.5, labelColor, 'spaced', 'left');
+      // Bullet-journal underline rule
+      doc.line(legendX + swatch + 14, iy + swatch + 1, lineEndX, iy + swatch + 1, '#1E1B24', 1);
+    });
+
+    // Bottom-right "YEAR:" boxed badge (matching reference format)
+    const yearBoxW = 104;
+    const yearBoxH = 38;
+    const yearBoxX = 402;
+    const yearBoxY = 694;
+    doc.text('YEAR:', yearBoxX, yearBoxY - 22, 13.5, '#1E1B24', 'spaced', 'center', yearBoxW);
+    doc.rect(yearBoxX, yearBoxY, yearBoxW, yearBoxH, '#FFFFFF', '#1E1B24', 1.25);
+    doc.text(String(opts.year), yearBoxX, yearBoxY + 9, 18, '#B84A39', 'spaced', 'center', yearBoxW);
+
+    // Tiny discreet footer
     doc.text(
-      'Generated offline by Pixel Diary. Exported PDFs are unencrypted.',
+      `Pixel Diary  *  ${stats.loggedDays}/${stats.totalDays} days logged`,
       0,
-      doc.height - 32,
-      8,
-      '#5D5663',
-      false,
+      doc.height - 26,
+      7.5,
+      '#8D8794',
+      'regular',
       'center',
       doc.width
     );
   }
 
-  // Summary Page
+  // Optional Page 2: Summary & Mood Distribution (matching dot-grid US Letter style)
   if (opts.includeSummary) {
     ensurePage();
-    doc.rect(0, 0, doc.width, doc.height, '#FAF5EC');
-    doc.text(`${opts.year} Summary`, 44, 48, 22, '#221E28', true);
-    doc.text('Mood distribution and yearly highlights', 44, 76, 11, '#5D5663', false);
+    doc.rect(0, 0, doc.width, doc.height, '#FFFFFF');
+    doc.dotGrid(20, 0.85, '#CFCBD4');
+    doc.text(`${opts.year} Summary`, 0, 44, 34, '#1E1B24', 'script', 'center', doc.width);
 
     const kpis: [string, string][] = [
-      ['Days logged', `${stats.loggedDays} / ${stats.totalDays}`],
-      ['Best streak', `${stats.bestStreak} days`],
-      ['Avg sleep', stats.avgSleep],
-      ['Top mood', stats.topMood],
-      ['Pixel drawings', `${stats.drawingsCount}`],
+      ['DAYS LOGGED', `${stats.loggedDays} / ${stats.totalDays}`],
+      ['BEST STREAK', `${stats.bestStreak} days`],
+      ['AVG SLEEP', stats.avgSleep],
+      ['TOP MOOD', stats.topMood],
     ];
-    const cardW = (doc.width - 88 - 16) / 3;
+    const cardW = (doc.width - 112 - 16) / 2;
     kpis.forEach(([label, val], idx) => {
-      const col = idx % 3;
-      const row = Math.floor(idx / 3);
-      const x = 44 + col * (cardW + 8);
-      const y = 110 + row * 72;
-      doc.rect(x, y, cardW, 60, '#FFFDF8', '#E4DACB', 0.75);
-      doc.text(label, x + 14, y + 14, 9, '#5D5663', false);
-      doc.text(val, x + 14, y + 32, 16, '#221E28', true);
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const x = 56 + col * (cardW + 16);
+      const y = 114 + row * 82;
+      doc.rect(x, y, cardW, 66, '#FFFFFF', '#1E1B24', 1);
+      doc.text(label, x + 16, y + 14, 9, '#6C6673', 'spaced');
+      doc.text(val, x + 16, y + 34, 18, '#1E1B24', 'bold');
     });
 
-    // Mood bar chart
-    const chartY = 278;
-    doc.text('Mood Distribution', 44, chartY, 14, '#221E28', true);
+    const chartY = 304;
+    doc.text('MOOD BREAKDOWN', 56, chartY, 12, '#1E1B24', 'spaced');
     const totalMood = stats.moodCounts.reduce((a, b) => a + b, 0);
-    const maxBarW = doc.width - 200;
+    const maxBarW = doc.width - 260;
     for (let i = 0; i < 5; i++) {
-      const ry = chartY + 30 + i * 32;
+      const ry = chartY + 34 + i * 38;
       const count = stats.moodCounts[i];
       const pct = totalMood > 0 ? Math.round((count / totalMood) * 100) : 0;
-      const barW = totalMood > 0 ? Math.max(2, (count / totalMood) * maxBarW) : 2;
-      doc.text(`${PDF_MARKS[i]} ${MOODS[i]}`, 44, ry + 4, 10.5, '#221E28', true);
-      doc.rect(124, ry, maxBarW, 18, '#EDE4D6');
-      if (count > 0) doc.rect(124, ry, barW, 18, journal.palette[i]);
-      doc.text(`${count} (${pct}%)`, 132 + maxBarW, ry + 4, 9.5, '#5D5663', false);
+      const barW = totalMood > 0 ? Math.max(2, (count / totalMood) * maxBarW) : 0;
+      doc.rect(56, ry, 18, 18, journal.palette[i], '#1E1B24', 0.8);
+      if (opts.includeSymbols) {
+        doc.text(PDF_MARKS[i], 56, ry + 4, 9.5, getReadableInk(journal.palette[i]), 'bold', 'center', 18);
+      }
+      doc.text(MOODS[i].toUpperCase(), 82, ry + 4, 10, getLegendTextColor(journal.palette[i]), 'bold');
+      doc.rect(164, ry, maxBarW, 18, '#FFFFFF', '#1E1B24', 0.6);
+      if (barW > 0) doc.rect(164, ry, barW, 18, journal.palette[i]);
+      doc.text(`${count} (${pct}%)`, 174 + maxBarW, ry + 4, 9.5, '#1E1B24', 'regular');
     }
-
-    doc.text(
-      'Generated offline by Pixel Diary. Note: non-Latin scripts require system print.',
-      44,
-      doc.height - 32,
-      8,
-      '#5D5663',
-      false
-    );
   }
 
-  // Journal Entries Pages
+  // Optional Journal Pages (matching dot-grid US Letter style)
   if (opts.includeJournal) {
-    let entries = Object.entries(journal.days)
+    const entries = Object.entries(journal.days)
       .filter(([k, e]) => {
         if (isEntryEmpty(e)) return false;
         if (opts.range === 'year') return k.startsWith(`${opts.year}-`);
@@ -337,60 +432,45 @@ export function generateDiaryPdf(journal: JournalData, opts: PdfExportOptions): 
       .sort(([a], [b]) => a.localeCompare(b));
 
     ensurePage();
-    doc.rect(0, 0, doc.width, doc.height, '#FAF5EC');
-    doc.text(`Journal Entries (${entries.length})`, 44, 42, 18, '#221E28', true);
-    let cy = 78;
+    doc.rect(0, 0, doc.width, doc.height, '#FFFFFF');
+    doc.dotGrid(20, 0.85, '#CFCBD4');
+    doc.text('Journal Entries', 0, 38, 30, '#1E1B24', 'script', 'center', doc.width);
+    let cy = 94;
 
     if (entries.length === 0) {
-      doc.text('No logged entries match the selected range.', 44, cy, 11, '#5D5663', false);
+      doc.text('No logged entries match the selected range.', 56, cy, 11, '#6C6673', 'regular');
     } else {
       for (const [dateKey, entry] of entries) {
-        const noteLines = entry.note.trim() ? wrapText(entry.note.trim(), 76) : [];
-        const hasArt = opts.includeDrawings && hasPixels(entry);
-        const cardH = Math.max(hasArt ? 76 : 44, 40 + noteLines.length * 13);
+        const noteLines = entry.note.trim() ? wrapText(entry.note.trim(), 84) : [];
+        const cardH = Math.max(48, 42 + noteLines.length * 13);
 
         if (cy + cardH > doc.height - 48) {
           doc.newPage();
-          doc.rect(0, 0, doc.width, doc.height, '#FAF5EC');
-          cy = 44;
+          doc.rect(0, 0, doc.width, doc.height, '#FFFFFF');
+          doc.dotGrid(20, 0.85, '#CFCBD4');
+          cy = 48;
         }
 
-        doc.rect(44, cy, doc.width - 88, cardH, '#FFFDF8', '#E4DACB', 0.6);
-
-        const textX = hasArt ? 116 : 56;
-        if (hasArt && entry.pixels) {
-          const artX = 54;
-          const artY = cy + 10;
-          const pSize = 3.2;
-          doc.rect(artX - 1, artY - 1, PIXEL_GRID_SIZE * pSize + 2, PIXEL_GRID_SIZE * pSize + 2, '#FAF5EC', '#E4DACB', 0.4);
-          for (let i = 0; i < Math.min(256, entry.pixels.length); i++) {
-            const val = entry.pixels[i];
-            if (!val || val <= 0 || val >= drawPalette.length) continue;
-            const px = artX + (i % PIXEL_GRID_SIZE) * pSize;
-            const py = artY + Math.floor(i / PIXEL_GRID_SIZE) * pSize;
-            doc.rect(px, py, pSize, pSize, drawPalette[val]);
-          }
-        }
-
+        doc.rect(56, cy, doc.width - 112, cardH, '#FFFFFF', '#1E1B24', 0.75);
+        const swatchHex = entry.mood !== null ? journal.palette[entry.mood] : '#FFFFFF';
+        doc.rect(66, cy + 12, 14, 14, swatchHex, '#1E1B24', 0.75);
         const moodPart =
           entry.mood !== null ? `${PDF_MARKS[entry.mood]} ${MOODS[entry.mood]}` : 'Unrated';
         const extras: string[] = [];
         if (entry.sleep !== null) extras.push(`Sleep ${(entry.sleep / 2).toFixed(1)}h`);
-        if (entry.energy !== null) extras.push(`E:${entry.energy}/5`);
-        if (entry.productivity !== null) extras.push(`P:${entry.productivity}/5`);
+        if (entry.energy !== null) extras.push(`Energy ${entry.energy}/5`);
+        if (entry.productivity !== null) extras.push(`Focus ${entry.productivity}/5`);
         const habitsDone = entry.habits.filter(Boolean).length;
         if (habitsDone > 0) extras.push(`Habits ${habitsDone}/3`);
 
-        doc.text(`${dateKey}  *  ${moodPart}`, textX, cy + 12, 11, '#221E28', true);
+        doc.text(`${dateKey}   ${moodPart}`, 88, cy + 12, 11, '#1E1B24', 'bold');
         if (extras.length > 0) {
-          doc.text(extras.join('  |  '), textX, cy + 26, 8.5, '#5D5663', false);
+          doc.text(extras.join('  |  '), 88, cy + 26, 8.5, '#6C6673', 'regular');
         }
-
         const noteStartY = extras.length > 0 ? cy + 40 : cy + 28;
         noteLines.forEach((ln, idx) => {
-          doc.text(ln, textX, noteStartY + idx * 12.5, 9.5, '#221E28', false);
+          doc.text(ln, 88, noteStartY + idx * 12.5, 9.5, '#1E1B24', 'regular');
         });
-
         cy += cardH + 10;
       }
     }

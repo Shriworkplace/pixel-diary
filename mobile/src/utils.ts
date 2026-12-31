@@ -1,4 +1,4 @@
-import { DayEntry, JournalData, Metric, MOOD_SYMBOLS, MOODS, PIXEL_COUNT } from './types';
+import { DayEntry, JournalData, Metric, MOOD_SYMBOLS, MOODS } from './types';
 
 export function toDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -12,10 +12,43 @@ export function parseDateKey(key: string): Date {
   return new Date(y, m - 1, d);
 }
 
-/** UTC day index to avoid daylight-saving off-by-one errors (pixel-diary-design.md §5). */
+/** UTC day index to avoid daylight-saving off-by-one errors. */
 export function dayNumber(isoDate: string): number {
   const [y, m, d] = isoDate.split('-').map(Number);
   return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+}
+
+/**
+ * Logging window rule: users can only log/edit Today, Yesterday, and Day before yesterday.
+ * Tomorrow (and future days) and days older than 2 days ago are locked (read-only).
+ */
+export function getDateLogStatus(
+  dateKey: string,
+  todayKey: string = toDateKey(new Date())
+): 'editable' | 'future' | 'too_old' {
+  const diff = dayNumber(todayKey) - dayNumber(dateKey);
+  if (diff < 0) return 'future';
+  if (diff > 2) return 'too_old';
+  return 'editable';
+}
+
+export function canLogDate(
+  dateKey: string,
+  todayKey: string = toDateKey(new Date())
+): boolean {
+  return getDateLogStatus(dateKey, todayKey) === 'editable';
+}
+
+export function getRelativeDayLabel(
+  dateKey: string,
+  todayKey: string = toDateKey(new Date())
+): string {
+  const diff = dayNumber(todayKey) - dayNumber(dateKey);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  if (diff === 2) return 'Day before yesterday';
+  if (diff === -1) return 'Tomorrow';
+  return formatDisplayDate(dateKey).split(',')[0];
 }
 
 export function formatDisplayDate(key: string): string {
@@ -43,7 +76,6 @@ export function formatAccessibleDate(key: string, entry?: DayEntry): string {
   const parts: string[] = [];
   if (entry.mood !== null) parts.push(MOODS[entry.mood]);
   if (entry.note.trim()) parts.push('has note');
-  if (hasPixels(entry)) parts.push('has pixel drawing');
   if (entry.sleep !== null) parts.push(`sleep ${formatSleep(entry.sleep)}`);
   return parts.length ? `${base}, ${parts.join(', ')}` : `${base}, logged`;
 }
@@ -61,15 +93,6 @@ export function daysInMonth(year: number, monthIndex: number): number {
   return new Date(year, monthIndex + 1, 0).getDate();
 }
 
-export function hasPixels(entry?: DayEntry): boolean {
-  if (!entry?.pixels || entry.pixels.length === 0) return false;
-  return entry.pixels.some((p) => p !== 0);
-}
-
-export function emptyPixels(): number[] {
-  return new Array<number>(PIXEL_COUNT).fill(0);
-}
-
 export function isEntryEmpty(e?: DayEntry): boolean {
   if (!e) return true;
   return (
@@ -80,8 +103,7 @@ export function isEntryEmpty(e?: DayEntry): boolean {
     !e.habits[0] &&
     !e.habits[1] &&
     !e.habits[2] &&
-    e.note.trim() === '' &&
-    !hasPixels(e)
+    e.note.trim() === ''
   );
 }
 
@@ -94,7 +116,6 @@ export function emptyEntry(): DayEntry {
     habits: [false, false, false],
     note: '',
     tags: [],
-    pixels: undefined,
   };
 }
 
@@ -141,14 +162,12 @@ export function getMetricColor(
 ): string {
   if (bucket === null) return blankColor;
   if (metric === 'habits') {
-    // 0..3 mapped cleanly: 3=Great(0), 2=Good(1), 1=Okay(2), 0=Awful(4)
     const map = [4, 2, 1, 0];
     return palette[map[Math.min(3, Math.max(0, bucket))]];
   }
   if (metric === 'mood') {
     return palette[Math.min(4, Math.max(0, bucket))];
   }
-  // For sleep, energy, productivity: higher is brighter/better (index 0 = Great, index 4 = Awful)
   const reversed = 4 - Math.min(4, Math.max(0, bucket));
   return palette[reversed];
 }
@@ -183,7 +202,7 @@ export function getMetricLegend(metric: Metric): { label: string; symbol: string
   }
 }
 
-/** Pure streak computation per pixel-diary-design.md §5 (UTC arithmetic, ignores future dates). */
+/** Pure streak computation (UTC arithmetic, ignores future dates). */
 export function computeStreak(
   dates: Iterable<string>,
   today: string
@@ -221,7 +240,6 @@ export interface YearStats {
   avgSleep: string;
   topMood: string;
   moodCounts: [number, number, number, number, number];
-  drawingsCount: number;
 }
 
 export function computeYearStats(journal: JournalData, year: number): YearStats {
@@ -230,7 +248,6 @@ export function computeYearStats(journal: JournalData, year: number): YearStats 
   let loggedDays = 0;
   let sleepSum = 0;
   let sleepCount = 0;
-  let drawingsCount = 0;
   const moodCounts: [number, number, number, number, number] = [0, 0, 0, 0, 0];
   const yearDates: string[] = [];
 
@@ -251,7 +268,6 @@ export function computeYearStats(journal: JournalData, year: number): YearStats 
       if (entry.mood !== null && entry.mood >= 0 && entry.mood < 5) {
         moodCounts[entry.mood]++;
       }
-      if (hasPixels(entry)) drawingsCount++;
     }
   }
 
@@ -277,6 +293,5 @@ export function computeYearStats(journal: JournalData, year: number): YearStats 
     avgSleep,
     topMood,
     moodCounts,
-    drawingsCount,
   };
 }
