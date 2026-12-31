@@ -21,6 +21,7 @@ import {
   DayEntry,
   JournalData,
   LayoutConfig,
+  MAX_HABITS,
   StandaloneNote,
   StreakReward,
   TabId,
@@ -81,7 +82,7 @@ function loadJournal(): JournalData {
         palette: parsed.palette ?? [...DEFAULT_PALETTE],
         labels:
           Array.isArray(parsed.labels) && parsed.labels.length > 0
-            ? parsed.labels.slice(0, 6)
+            ? parsed.labels.slice(0, MAX_HABITS)
             : [...DEFAULT_HABITS],
         days: parsed.days ?? {},
         standaloneNotes: parsed.standaloneNotes ?? [],
@@ -426,7 +427,7 @@ export const App: React.FC = () => {
         palette: parsed.palette ?? [...DEFAULT_PALETTE],
         labels:
           Array.isArray(parsed.labels) && parsed.labels.length > 0
-            ? parsed.labels.slice(0, 6)
+            ? parsed.labels.slice(0, MAX_HABITS)
             : [...DEFAULT_HABITS],
         days: parsed.days,
         standaloneNotes: Array.isArray(parsed.standaloneNotes) ? parsed.standaloneNotes : [],
@@ -664,7 +665,7 @@ export const App: React.FC = () => {
                 }
                 onAddHabit={(name) =>
                   mutateJournal((prev) => {
-                    if (prev.labels.length >= 6) return prev;
+                    if (prev.labels.length >= MAX_HABITS) return prev;
                     return { ...prev, labels: [...prev.labels, name] };
                   })
                 }

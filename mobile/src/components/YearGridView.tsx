@@ -190,7 +190,7 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
 
         {/* Individual habit sub-filter when viewing the Habits layer */}
         {metric === 'habits' && (
-          <div className="pd-chip-row" style={{ marginTop: 10 }}>
+          <div className={`pd-chip-row pd-habit-filter-strip ${journal.labels.length > 8 ? 'is-scrollable' : ''}`} style={{ marginTop: 10 }}>
             <button
               type="button"
               className="pd-chip pd-chip-sm"

@@ -1039,10 +1039,43 @@ textarea:focus-visible {
   gap: 8px;
 }
 
+.pd-habits-settings-list.is-scrollable {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.pd-habits-grid.is-scrollable {
+  max-height: 340px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.pd-habit-filter-strip.is-scrollable {
+  max-height: 112px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.pd-habit-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .pd-habit-setting-row {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.pd-habit-index {
+  width: 22px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--pd-muted);
+  flex-shrink: 0;
 }
 
 .pd-habit-pill {

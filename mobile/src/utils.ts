@@ -175,7 +175,9 @@ export function getMetricSymbol(
   if (metric === 'mood') return MOOD_SYMBOLS[Math.min(4, Math.max(0, bucket))];
   if (metric === 'habits') {
     if (habitIndex !== null) return bucket === 1 ? '✓' : '·';
-    return String(Math.max(0, bucket));
+    // Keep square pixel cells crisp: show numeric count for single-digit totals
+    if (bucket <= 9) return String(Math.max(0, bucket));
+    return '•';
   }
   return String(Math.min(5, Math.max(1, bucket + 1)));
 }
@@ -231,11 +233,21 @@ export function getMetricLegend(
           { label: 'Not done', symbol: '·', bucket: 0 },
         ];
       }
-      return Array.from({ length: habitCount + 1 }, (_, i) => ({
-        label: `${i} / ${habitCount}`,
-        symbol: String(i),
-        bucket: i,
-      }));
+      if (habitCount <= 6) {
+        return Array.from({ length: habitCount + 1 }, (_, i) => ({
+          label: `${i} / ${habitCount}`,
+          symbol: String(i),
+          bucket: i,
+        }));
+      }
+      // Compact 5-tier legend when tracking 7..99 habits
+      return [
+        { label: '0%', symbol: '0', bucket: 0 },
+        { label: '1–33%', symbol: '·', bucket: Math.max(1, Math.round(habitCount * 0.2)) },
+        { label: '34–66%', symbol: '=', bucket: Math.max(1, Math.round(habitCount * 0.5)) },
+        { label: '67–99%', symbol: '+', bucket: Math.max(1, Math.round(habitCount * 0.8)) },
+        { label: '100%', symbol: '★', bucket: habitCount },
+      ];
     }
     default:
       return [

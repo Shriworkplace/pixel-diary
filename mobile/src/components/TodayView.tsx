@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -8,6 +8,7 @@ import {
   Lock,
   Minus,
   Plus,
+  Search,
   Trash2,
   Trophy,
 } from 'lucide-react';
@@ -63,6 +64,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   theme,
   onHaptic,
 }) => {
+  const [habitQuery, setHabitQuery] = useState('');
   const todayKey = toDateKey(new Date());
   const isToday = dateKey === todayKey;
   const logStatus = getDateLogStatus(dateKey, todayKey);
@@ -535,6 +537,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
         const habits = normalizeHabits(entry.habits, journal.labels.length);
         const doneCount = habits.filter(Boolean).length;
         const totalHabits = journal.labels.length;
+        const hq = habitQuery.trim().toLowerCase();
+        const visibleHabits = journal.labels
+          .map((label, idx) => ({ label, idx, checked: Boolean(habits[idx]) }))
+          .filter((item) => !hq || (item.label || `habit ${item.idx + 1}`).toLowerCase().includes(hq));
+
         return (
           <div key={id} className={`pd-card ${!canEdit ? 'is-locked-card' : ''}`}>
             <div className="pd-row-between" style={{ marginBottom: 10 }}>
@@ -545,45 +552,65 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 {doneCount} / {totalHabits}
               </span>
             </div>
-            <div className={`pd-habits-grid ${totalHabits > 3 ? 'is-many' : ''}`}>
-              {journal.labels.map((label, idx) => {
-                const checked = Boolean(habits[idx]);
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    disabled={!canEdit}
-                    aria-pressed={checked}
-                    className={`pd-habit-pill ${checked ? 'is-checked' : ''}`}
+
+            {totalHabits > 9 && (
+              <div className="pd-search-box" style={{ background: theme.cardAlt, marginBottom: 10 }}>
+                <Search size={14} color={theme.muted} />
+                <input
+                  type="text"
+                  className="pd-search-input"
+                  style={{ fontSize: 13 }}
+                  placeholder={`Filter ${totalHabits} habits…`}
+                  value={habitQuery}
+                  onChange={(e) => setHabitQuery(e.target.value)}
+                  aria-label="Filter daily habits"
+                />
+              </div>
+            )}
+
+            <div
+              className={`pd-habits-grid ${totalHabits > 3 ? 'is-many' : ''} ${totalHabits > 12 ? 'is-scrollable' : ''}`}
+            >
+              {visibleHabits.map(({ label, idx, checked }) => (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={!canEdit}
+                  aria-pressed={checked}
+                  className={`pd-habit-pill ${checked ? 'is-checked' : ''}`}
+                  style={
+                    checked
+                      ? {
+                          background: theme.pale,
+                          borderColor: layout.accentColor,
+                          color: theme.ink,
+                        }
+                      : undefined
+                  }
+                  onClick={() => toggleHabit(idx)}
+                >
+                  <span
+                    className="pd-checkbox"
                     style={
                       checked
                         ? {
-                            background: theme.pale,
+                            background: layout.accentColor,
                             borderColor: layout.accentColor,
-                            color: theme.ink,
+                            color: accentInk,
                           }
                         : undefined
                     }
-                    onClick={() => toggleHabit(idx)}
                   >
-                    <span
-                      className="pd-checkbox"
-                      style={
-                        checked
-                          ? {
-                              background: layout.accentColor,
-                              borderColor: layout.accentColor,
-                              color: accentInk,
-                            }
-                          : undefined
-                      }
-                    >
-                      {checked ? <Check size={12} strokeWidth={3} /> : null}
-                    </span>
-                    <span className="pd-habit-text">{label || `Habit ${idx + 1}`}</span>
-                  </button>
-                );
-              })}
+                    {checked ? <Check size={12} strokeWidth={3} /> : null}
+                  </span>
+                  <span className="pd-habit-text">{label || `Habit ${idx + 1}`}</span>
+                </button>
+              ))}
+              {visibleHabits.length === 0 && (
+                <span className="pd-muted-xs" style={{ gridColumn: '1 / -1' }}>
+                  No habits match “{habitQuery}”.
+                </span>
+              )}
             </div>
           </div>
         );

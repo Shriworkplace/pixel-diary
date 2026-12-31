@@ -78,7 +78,15 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [editingMood, setEditingMood] = useState<number | null>(null);
+  const [newHabitName, setNewHabitName] = useState('');
   const accentInk = getReadableInk(layout.accentColor);
+
+  const handleQuickAddHabit = () => {
+    if (journal.labels.length >= MAX_HABITS) return;
+    const clean = newHabitName.trim() || `Habit ${journal.labels.length + 1}`;
+    onAddHabit(clean.slice(0, 24));
+    setNewHabitName('');
+  };
 
   const moveSection = (idx: number, dir: -1 | 1) => {
     const next = [...layout.todayOrder];
@@ -298,7 +306,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
         </button>
       </div>
 
-      {/* 4. Habits (1 to 6 customizable daily trackers) */}
+      {/* 4. Habits (1 to 99 customizable daily trackers) */}
       <div className="pd-card">
         <div className="pd-row-between" style={{ marginBottom: 4 }}>
           <span className="pd-section-title" style={{ marginBottom: 0 }}>
@@ -309,16 +317,65 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
           </span>
         </div>
         <div className="pd-muted-xs" style={{ marginBottom: 12 }}>
-          Rename, add, or remove up to {MAX_HABITS} daily check-boxes. Each habit also appears on your Year pixel graph.
+          Add up to {MAX_HABITS} custom habits. Rename or remove any habit below — each one shows on your Year pixel graph.
         </div>
 
-        <div className="pd-habits-settings-list">
+        {journal.labels.length < MAX_HABITS && (
+          <div className="pd-habit-add-row">
+            <input
+              type="text"
+              className="pd-input"
+              maxLength={24}
+              placeholder="New habit name (e.g. Water, Walk)…"
+              value={newHabitName}
+              onChange={(e) => setNewHabitName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleQuickAddHabit();
+                }
+              }}
+              aria-label="New habit name"
+            />
+            <button
+              type="button"
+              className="pd-primary-pill"
+              style={{ background: layout.accentColor, color: accentInk, flexShrink: 0, minHeight: 42 }}
+              onClick={handleQuickAddHabit}
+            >
+              <Plus size={16} />
+              <span>Add</span>
+            </button>
+          </div>
+        )}
+
+        {journal.labels.length < MAX_HABITS && (
+          <div className="pd-chip-row" style={{ marginTop: 8, marginBottom: 12 }}>
+            {HABIT_SUGGESTIONS.filter(
+              (s) => !journal.labels.some((l) => l.trim().toLowerCase() === s.toLowerCase())
+            )
+              .slice(0, 5)
+              .map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className="pd-chip pd-chip-sm"
+                  onClick={() => onAddHabit(s)}
+                >
+                  + {s}
+                </button>
+              ))}
+          </div>
+        )}
+
+        <div className={`pd-habits-settings-list ${journal.labels.length > 8 ? 'is-scrollable' : ''}`}>
           {journal.labels.map((label, idx) => (
             <div key={idx} className="pd-habit-setting-row">
+              <span className="pd-habit-index pd-tabular">{idx + 1}</span>
               <input
                 type="text"
                 className="pd-input"
-                maxLength={20}
+                maxLength={24}
                 value={label}
                 placeholder={`Habit ${idx + 1}`}
                 onChange={(e) => onUpdateHabitLabel(idx, e.target.value)}
@@ -338,37 +395,6 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
             </div>
           ))}
         </div>
-
-        {journal.labels.length < MAX_HABITS && (
-          <>
-            <button
-              type="button"
-              className="pd-action-btn"
-              style={{ width: '100%', marginTop: 10 }}
-              onClick={() => onAddHabit(`Habit ${journal.labels.length + 1}`)}
-            >
-              <Plus size={16} />
-              <span>Add habit</span>
-            </button>
-
-            <div className="pd-chip-row" style={{ marginTop: 10 }}>
-              {HABIT_SUGGESTIONS.filter(
-                (s) => !journal.labels.some((l) => l.trim().toLowerCase() === s.toLowerCase())
-              )
-                .slice(0, 5)
-                .map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    className="pd-chip pd-chip-sm"
-                    onClick={() => onAddHabit(s)}
-                  >
-                    + {s}
-                  </button>
-                ))}
-            </div>
-          </>
-        )}
       </div>
 
       {/* 5. Reminders */}
