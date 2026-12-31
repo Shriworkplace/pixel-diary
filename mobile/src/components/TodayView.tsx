@@ -28,6 +28,7 @@ import {
   getDateLogStatus,
   getRelativeDayLabel,
   isEntryEmpty,
+  normalizeHabits,
   toDateKey,
 } from '../utils';
 import { computeBadges, computeGlobalStats, getCurrentWeekDays } from '../badges';
@@ -66,7 +67,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const isToday = dateKey === todayKey;
   const logStatus = getDateLogStatus(dateKey, todayKey);
   const canEdit = logStatus === 'editable';
-  const entry = journal.days[dateKey] ?? emptyEntry();
+  const entry = journal.days[dateKey] ?? emptyEntry(journal.labels.length);
   const year = Number(dateKey.slice(0, 4));
   const stats = computeYearStats(journal, year);
   const accentInk = getReadableInk(layout.accentColor);
@@ -83,9 +84,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
     onUpdateDay(dateKey, { ...entry, ...partial });
   };
 
-  const toggleHabit = (idx: 0 | 1 | 2) => {
+  const toggleHabit = (idx: number) => {
     if (!canEdit) return;
-    const next: [boolean, boolean, boolean] = [...entry.habits] as [boolean, boolean, boolean];
+    const next = normalizeHabits(entry.habits, journal.labels.length);
     next[idx] = !next[idx];
     patch({ habits: next });
   };
@@ -531,7 +532,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
         );
 
       case 'habits': {
-        const doneCount = entry.habits.filter(Boolean).length;
+        const habits = normalizeHabits(entry.habits, journal.labels.length);
+        const doneCount = habits.filter(Boolean).length;
+        const totalHabits = journal.labels.length;
         return (
           <div key={id} className={`pd-card ${!canEdit ? 'is-locked-card' : ''}`}>
             <div className="pd-row-between" style={{ marginBottom: 10 }}>
@@ -539,12 +542,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 Daily habits
               </span>
               <span className="pd-count-badge pd-tabular" style={{ color: layout.accentColor }}>
-                {doneCount} / 3
+                {doneCount} / {totalHabits}
               </span>
             </div>
-            <div className="pd-habits-grid">
+            <div className={`pd-habits-grid ${totalHabits > 3 ? 'is-many' : ''}`}>
               {journal.labels.map((label, idx) => {
-                const checked = entry.habits[idx];
+                const checked = Boolean(habits[idx]);
                 return (
                   <button
                     key={idx}
@@ -561,7 +564,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                           }
                         : undefined
                     }
-                    onClick={() => toggleHabit(idx as 0 | 1 | 2)}
+                    onClick={() => toggleHabit(idx)}
                   >
                     <span
                       className="pd-checkbox"

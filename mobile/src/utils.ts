@@ -93,27 +93,36 @@ export function daysInMonth(year: number, monthIndex: number): number {
   return new Date(year, monthIndex + 1, 0).getDate();
 }
 
+export function normalizeHabits(habits: boolean[] | undefined, count: number): boolean[] {
+  const out = new Array<boolean>(count).fill(false);
+  if (Array.isArray(habits)) {
+    for (let i = 0; i < Math.min(count, habits.length); i++) {
+      out[i] = Boolean(habits[i]);
+    }
+  }
+  return out;
+}
+
 export function isEntryEmpty(e?: DayEntry): boolean {
   if (!e) return true;
+  const anyHabit = Array.isArray(e.habits) && e.habits.some(Boolean);
   return (
     e.mood === null &&
     e.energy === null &&
     e.productivity === null &&
     e.sleep === null &&
-    !e.habits[0] &&
-    !e.habits[1] &&
-    !e.habits[2] &&
+    !anyHabit &&
     e.note.trim() === ''
   );
 }
 
-export function emptyEntry(): DayEntry {
+export function emptyEntry(habitCount = 3): DayEntry {
   return {
     mood: null,
     energy: null,
     productivity: null,
     sleep: null,
-    habits: [false, false, false],
+    habits: new Array<boolean>(habitCount).fill(false),
     note: '',
     tags: [],
   };
@@ -124,7 +133,12 @@ export function formatSleep(halfHours: number): string {
   return Number.isInteger(h) ? `${h} h` : `${h.toFixed(1)} h`;
 }
 
-export function getMetricBucket(metric: Metric, entry?: DayEntry): number | null {
+export function getMetricBucket(
+  metric: Metric,
+  entry?: DayEntry,
+  habitCount = 3,
+  habitIndex: number | null = null
+): number | null {
   if (!entry || isEntryEmpty(entry)) return null;
   switch (metric) {
     case 'mood':
@@ -142,15 +156,27 @@ export function getMetricBucket(metric: Metric, entry?: DayEntry): number | null
       if (n <= 15) return 3;
       return 4;
     }
-    case 'habits':
-      return entry.habits.filter(Boolean).length;
+    case 'habits': {
+      const normalized = normalizeHabits(entry.habits, habitCount);
+      if (habitIndex !== null && habitIndex >= 0 && habitIndex < habitCount) {
+        return normalized[habitIndex] ? 1 : 0;
+      }
+      return normalized.filter(Boolean).length;
+    }
   }
 }
 
-export function getMetricSymbol(metric: Metric, bucket: number | null): string | null {
+export function getMetricSymbol(
+  metric: Metric,
+  bucket: number | null,
+  habitIndex: number | null = null
+): string | null {
   if (bucket === null) return null;
   if (metric === 'mood') return MOOD_SYMBOLS[Math.min(4, Math.max(0, bucket))];
-  if (metric === 'habits') return String(Math.min(3, Math.max(0, bucket)));
+  if (metric === 'habits') {
+    if (habitIndex !== null) return bucket === 1 ? '✓' : '·';
+    return String(Math.max(0, bucket));
+  }
   return String(Math.min(5, Math.max(1, bucket + 1)));
 }
 
@@ -158,12 +184,22 @@ export function getMetricColor(
   metric: Metric,
   bucket: number | null,
   palette: [string, string, string, string, string],
-  blankColor: string
+  blankColor: string,
+  habitCount = 3,
+  habitIndex: number | null = null
 ): string {
   if (bucket === null) return blankColor;
   if (metric === 'habits') {
-    const map = [4, 2, 1, 0];
-    return palette[map[Math.min(3, Math.max(0, bucket))]];
+    if (habitIndex !== null) {
+      return bucket === 1 ? palette[0] : blankColor;
+    }
+    const max = Math.max(1, habitCount);
+    const ratio = bucket / max;
+    if (bucket <= 0) return palette[4];
+    if (ratio >= 1) return palette[0];
+    if (ratio >= 0.67) return palette[1];
+    if (ratio >= 0.34) return palette[2];
+    return palette[3];
   }
   if (metric === 'mood') {
     return palette[Math.min(4, Math.max(0, bucket))];
@@ -172,32 +208,42 @@ export function getMetricColor(
   return palette[reversed];
 }
 
-export function getMetricLegend(metric: Metric): { label: string; symbol: string }[] {
+export function getMetricLegend(
+  metric: Metric,
+  habitCount = 3,
+  habitIndex: number | null = null
+): { label: string; symbol: string; bucket: number }[] {
   switch (metric) {
     case 'mood':
-      return MOODS.map((label, i) => ({ label, symbol: MOOD_SYMBOLS[i] }));
+      return MOODS.map((label, i) => ({ label, symbol: MOOD_SYMBOLS[i], bucket: i }));
     case 'sleep':
       return [
-        { label: '< 5 h', symbol: '1' },
-        { label: '5–5.5 h', symbol: '2' },
-        { label: '6–6.5 h', symbol: '3' },
-        { label: '7–7.5 h', symbol: '4' },
-        { label: '8+ h', symbol: '5' },
+        { label: '< 5 h', symbol: '1', bucket: 0 },
+        { label: '5–5.5 h', symbol: '2', bucket: 1 },
+        { label: '6–6.5 h', symbol: '3', bucket: 2 },
+        { label: '7–7.5 h', symbol: '4', bucket: 3 },
+        { label: '8+ h', symbol: '5', bucket: 4 },
       ];
-    case 'habits':
-      return [
-        { label: '0 of 3', symbol: '0' },
-        { label: '1 of 3', symbol: '1' },
-        { label: '2 of 3', symbol: '2' },
-        { label: '3 of 3', symbol: '3' },
-      ];
+    case 'habits': {
+      if (habitIndex !== null) {
+        return [
+          { label: 'Done', symbol: '✓', bucket: 1 },
+          { label: 'Not done', symbol: '·', bucket: 0 },
+        ];
+      }
+      return Array.from({ length: habitCount + 1 }, (_, i) => ({
+        label: `${i} / ${habitCount}`,
+        symbol: String(i),
+        bucket: i,
+      }));
+    }
     default:
       return [
-        { label: '1 / 5', symbol: '1' },
-        { label: '2 / 5', symbol: '2' },
-        { label: '3 / 5', symbol: '3' },
-        { label: '4 / 5', symbol: '4' },
-        { label: '5 / 5', symbol: '5' },
+        { label: '1 / 5', symbol: '1', bucket: 0 },
+        { label: '2 / 5', symbol: '2', bucket: 1 },
+        { label: '3 / 5', symbol: '3', bucket: 2 },
+        { label: '4 / 5', symbol: '4', bucket: 3 },
+        { label: '5 / 5', symbol: '5', bucket: 4 },
       ];
   }
 }

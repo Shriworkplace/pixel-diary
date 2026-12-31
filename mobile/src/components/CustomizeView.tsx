@@ -10,19 +10,24 @@ import {
   Eye,
   EyeOff,
   FileDown,
+  Plus,
   RotateCcw,
   Send,
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   CellDensity,
   CellShape,
   DEFAULT_LAYOUT,
   GridStyle,
+  HABIT_SUGGESTIONS,
   JournalData,
   LayoutConfig,
+  MAX_HABITS,
+  MIN_HABITS,
   MOOD_COLOR_CHOICES,
   MOOD_SYMBOLS,
   MOODS,
@@ -40,6 +45,8 @@ interface CustomizeViewProps {
   onUpdatePalette: (idx: number, hex: string) => void;
   onApplyPalettePreset: (colors: [string, string, string, string, string]) => void;
   onUpdateHabitLabel: (idx: number, label: string) => void;
+  onAddHabit: (name: string) => void;
+  onRemoveHabit: (idx: number) => void;
   onExportJson: () => void;
   onImportJson: (text: string) => void;
   onOpenExport: () => void;
@@ -57,6 +64,8 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
   onUpdatePalette,
   onApplyPalettePreset,
   onUpdateHabitLabel,
+  onAddHabit,
+  onRemoveHabit,
   onExportJson,
   onImportJson,
   onOpenExport,
@@ -289,22 +298,77 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
         </button>
       </div>
 
-      {/* 4. Habits */}
+      {/* 4. Habits (1 to 6 customizable daily trackers) */}
       <div className="pd-card">
-        <div className="pd-section-title">Your 3 Daily Habits</div>
-        <div className="pd-habits-edit">
+        <div className="pd-row-between" style={{ marginBottom: 4 }}>
+          <span className="pd-section-title" style={{ marginBottom: 0 }}>
+            Your Daily Habits
+          </span>
+          <span className="pd-muted-xs pd-tabular">
+            {journal.labels.length} / {MAX_HABITS}
+          </span>
+        </div>
+        <div className="pd-muted-xs" style={{ marginBottom: 12 }}>
+          Rename, add, or remove up to {MAX_HABITS} daily check-boxes. Each habit also appears on your Year pixel graph.
+        </div>
+
+        <div className="pd-habits-settings-list">
           {journal.labels.map((label, idx) => (
-            <input
-              key={idx}
-              type="text"
-              className="pd-input"
-              maxLength={18}
-              value={label}
-              placeholder={`Habit ${idx + 1}`}
-              onChange={(e) => onUpdateHabitLabel(idx, e.target.value)}
-            />
+            <div key={idx} className="pd-habit-setting-row">
+              <input
+                type="text"
+                className="pd-input"
+                maxLength={20}
+                value={label}
+                placeholder={`Habit ${idx + 1}`}
+                onChange={(e) => onUpdateHabitLabel(idx, e.target.value)}
+                aria-label={`Habit ${idx + 1} name`}
+              />
+              <button
+                type="button"
+                className="pd-icon-btn"
+                disabled={journal.labels.length <= MIN_HABITS}
+                onClick={() => onRemoveHabit(idx)}
+                aria-label={`Remove ${label || `habit ${idx + 1}`}`}
+                title={journal.labels.length <= MIN_HABITS ? 'Keep at least 1 habit' : 'Remove habit'}
+                style={{ flexShrink: 0, opacity: journal.labels.length <= MIN_HABITS ? 0.35 : 1 }}
+              >
+                <X size={16} />
+              </button>
+            </div>
           ))}
         </div>
+
+        {journal.labels.length < MAX_HABITS && (
+          <>
+            <button
+              type="button"
+              className="pd-action-btn"
+              style={{ width: '100%', marginTop: 10 }}
+              onClick={() => onAddHabit(`Habit ${journal.labels.length + 1}`)}
+            >
+              <Plus size={16} />
+              <span>Add habit</span>
+            </button>
+
+            <div className="pd-chip-row" style={{ marginTop: 10 }}>
+              {HABIT_SUGGESTIONS.filter(
+                (s) => !journal.labels.some((l) => l.trim().toLowerCase() === s.toLowerCase())
+              )
+                .slice(0, 5)
+                .map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="pd-chip pd-chip-sm"
+                    onClick={() => onAddHabit(s)}
+                  >
+                    + {s}
+                  </button>
+                ))}
+            </div>
+          </>
+        )}
       </div>
 
       {/* 5. Reminders */}

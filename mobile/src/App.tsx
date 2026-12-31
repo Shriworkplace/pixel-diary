@@ -79,7 +79,10 @@ function loadJournal(): JournalData {
       return {
         version: 1,
         palette: parsed.palette ?? [...DEFAULT_PALETTE],
-        labels: parsed.labels ?? [...DEFAULT_HABITS],
+        labels:
+          Array.isArray(parsed.labels) && parsed.labels.length > 0
+            ? parsed.labels.slice(0, 6)
+            : [...DEFAULT_HABITS],
         days: parsed.days ?? {},
         standaloneNotes: parsed.standaloneNotes ?? [],
         streakRewards: parsed.streakRewards ?? [],
@@ -382,7 +385,10 @@ export const App: React.FC = () => {
       setPersonalJournal({
         version: 1,
         palette: parsed.palette ?? [...DEFAULT_PALETTE],
-        labels: parsed.labels ?? [...DEFAULT_HABITS],
+        labels:
+          Array.isArray(parsed.labels) && parsed.labels.length > 0
+            ? parsed.labels.slice(0, 6)
+            : [...DEFAULT_HABITS],
         days: parsed.days,
         standaloneNotes: Array.isArray(parsed.standaloneNotes) ? parsed.standaloneNotes : [],
         streakRewards: Array.isArray(parsed.streakRewards) ? parsed.streakRewards : [],
@@ -607,9 +613,28 @@ export const App: React.FC = () => {
                 }}
                 onUpdateHabitLabel={(idx, label) =>
                   mutateJournal((prev) => {
-                    const next = [...prev.labels] as [string, string, string];
+                    const next = [...prev.labels];
                     next[idx] = label;
                     return { ...prev, labels: next };
+                  })
+                }
+                onAddHabit={(name) =>
+                  mutateJournal((prev) => {
+                    if (prev.labels.length >= 6) return prev;
+                    return { ...prev, labels: [...prev.labels, name] };
+                  })
+                }
+                onRemoveHabit={(idx) =>
+                  mutateJournal((prev) => {
+                    if (prev.labels.length <= 1) return prev;
+                    const nextLabels = prev.labels.filter((_, i) => i !== idx);
+                    const nextDays: Record<string, DayEntry> = {};
+                    for (const [k, e] of Object.entries(prev.days)) {
+                      const nextHabits = e.habits.filter((_, i) => i !== idx);
+                      const updated = { ...e, habits: nextHabits };
+                      if (!isEntryEmpty(updated)) nextDays[k] = updated;
+                    }
+                    return { ...prev, labels: nextLabels, days: nextDays };
                   })
                 }
                 onExportJson={handleExportJson}

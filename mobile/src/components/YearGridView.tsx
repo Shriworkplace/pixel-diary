@@ -48,9 +48,13 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
   theme,
 }) => {
   const [metric, setMetric] = useState<Metric>('mood');
+  const [habitFilter, setHabitFilter] = useState<number | null>(null);
   const todayKey = toDateKey(new Date());
+  const habitCount = Math.max(1, journal.labels.length);
+  const safeHabitFilter =
+    metric === 'habits' && habitFilter !== null && habitFilter < habitCount ? habitFilter : null;
   const stats = computeYearStats(journal, year);
-  const legend = getMetricLegend(metric);
+  const legend = getMetricLegend(metric, habitCount, safeHabitFilter);
 
   const cellRadius =
     layout.cellShape === 'circle' ? '999px' : layout.cellShape === 'square' ? '2px' : '5px';
@@ -70,9 +74,17 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
   const renderCell = (mIdx: number, dayNum: number, sizePx?: number, allowGlyph = true) => {
     const key = `${year}-${String(mIdx + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
     const entry = journal.days[key];
-    const bucket = getMetricBucket(metric, entry);
-    const color = getMetricColor(metric, bucket, journal.palette, theme.blank);
-    const symbol = allowGlyph && layout.showSymbols ? getMetricSymbol(metric, bucket) : null;
+    const bucket = getMetricBucket(metric, entry, habitCount, safeHabitFilter);
+    const color = getMetricColor(
+      metric,
+      bucket,
+      journal.palette,
+      theme.blank,
+      habitCount,
+      safeHabitFilter
+    );
+    const symbol =
+      allowGlyph && layout.showSymbols ? getMetricSymbol(metric, bucket, safeHabitFilter) : null;
     const isSelected = key === selectedDateKey;
     const isToday = key === todayKey;
     const hasExtra = entry && !isEntryEmpty(entry) && bucket === null;
@@ -155,6 +167,50 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
             );
           })}
         </div>
+
+        {/* Individual habit sub-filter when viewing the Habits layer */}
+        {metric === 'habits' && (
+          <div className="pd-chip-row" style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              className="pd-chip pd-chip-sm"
+              style={
+                safeHabitFilter === null
+                  ? {
+                      background: layout.accentColor,
+                      color: getReadableInk(layout.accentColor),
+                      borderColor: layout.accentColor,
+                    }
+                  : undefined
+              }
+              onClick={() => setHabitFilter(null)}
+            >
+              All habits
+            </button>
+            {journal.labels.map((label, idx) => {
+              const active = safeHabitFilter === idx;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  className="pd-chip pd-chip-sm"
+                  style={
+                    active
+                      ? {
+                          background: layout.accentColor,
+                          color: getReadableInk(layout.accentColor),
+                          borderColor: layout.accentColor,
+                        }
+                      : undefined
+                  }
+                  onClick={() => setHabitFilter(idx)}
+                >
+                  {label || `Habit ${idx + 1}`}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="pd-card">
@@ -224,8 +280,15 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
         )}
 
         <div className="pd-legend">
-          {legend.map((item, idx) => {
-            const bg = getMetricColor(metric, idx, journal.palette, theme.blank);
+          {legend.map((item) => {
+            const bg = getMetricColor(
+              metric,
+              item.bucket,
+              journal.palette,
+              theme.blank,
+              habitCount,
+              safeHabitFilter
+            );
             return (
               <div key={item.label} className="pd-legend-item">
                 <span

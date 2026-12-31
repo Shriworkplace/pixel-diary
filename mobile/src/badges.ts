@@ -32,10 +32,15 @@ export function computeGlobalStats(journal: JournalData): GlobalStreakStats {
   let totalNotes = journal.standaloneNotes?.length ?? 0;
   let perfectHabitDays = 0;
 
+  const habitCount = Math.max(1, journal.labels.length);
   for (const k of keys) {
     const e = journal.days[k];
     if (e.note.trim().length > 0) totalNotes++;
-    if (e.habits[0] && e.habits[1] && e.habits[2]) perfectHabitDays++;
+    let done = 0;
+    for (let i = 0; i < habitCount; i++) {
+      if (e.habits[i]) done++;
+    }
+    if (done === habitCount) perfectHabitDays++;
   }
 
   const todayKey = toDateKey(new Date());
@@ -118,7 +123,7 @@ export function computeBadges(stats: GlobalStreakStats): BadgeDef[] {
     {
       id: 'habit-hero',
       title: 'Habit Hero',
-      subtitle: 'Complete all 3 habits on 7 days',
+      subtitle: 'Complete all your daily habits on 7 days',
       tier: 'silver',
       current: Math.min(7, stats.perfectHabitDays),
       target: 7,

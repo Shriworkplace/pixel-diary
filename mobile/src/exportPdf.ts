@@ -460,8 +460,9 @@ export function generateDiaryPdf(journal: JournalData, opts: PdfExportOptions): 
         if (entry.sleep !== null) extras.push(`Sleep ${(entry.sleep / 2).toFixed(1)}h`);
         if (entry.energy !== null) extras.push(`Energy ${entry.energy}/5`);
         if (entry.productivity !== null) extras.push(`Focus ${entry.productivity}/5`);
-        const habitsDone = entry.habits.filter(Boolean).length;
-        if (habitsDone > 0) extras.push(`Habits ${habitsDone}/3`);
+        const habitCount = Math.max(1, journal.labels.length);
+        const habitsDone = entry.habits.slice(0, habitCount).filter(Boolean).length;
+        if (habitsDone > 0) extras.push(`Habits ${habitsDone}/${habitCount}`);
 
         doc.text(`${dateKey}   ${moodPart}`, 88, cy + 12, 11, '#1E1B24', 'bold');
         if (extras.length > 0) {

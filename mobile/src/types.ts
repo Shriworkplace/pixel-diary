@@ -41,14 +41,24 @@ export const MOOD_COLOR_CHOICES = [
   '#7CC47F', // Leaf
 ] as const;
 
-export const DEFAULT_HABITS: [string, string, string] = ['Move', 'Read', 'Meditate'];
+export const MIN_HABITS = 1;
+export const MAX_HABITS = 6;
+export const DEFAULT_HABITS: string[] = ['Move', 'Read', 'Meditate'];
+export const HABIT_SUGGESTIONS: string[] = [
+  'Water',
+  'Walk',
+  'Journal',
+  'Stretch',
+  'No sugar',
+  'Sleep early',
+];
 
 export interface DayEntry {
   mood: number | null; // 0 (Great) .. 4 (Awful)
   energy: number | null; // 1..5
   productivity: number | null; // 1..5
   sleep: number | null; // half-hours 0..48
-  habits: [boolean, boolean, boolean];
+  habits: boolean[]; // length matches journal.labels (1..6)
   note: string;
   tags?: string[];
 }
@@ -142,7 +152,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
 export interface JournalData {
   version: number;
   palette: [string, string, string, string, string];
-  labels: [string, string, string];
+  labels: string[]; // 1..6 customizable daily habits
   days: Record<string, DayEntry>; // key: YYYY-MM-DD
   standaloneNotes: StandaloneNote[];
   streakRewards?: StreakReward[];
@@ -153,7 +163,7 @@ export const SECTION_META: Record<TodaySectionId, { label: string; description: 
   streak: { label: 'Streak card', description: 'Current streak & weekly dots' },
   mood: { label: 'Mood check-in', description: 'Pick how today felt' },
   note: { label: 'Daily note', description: 'Short reflection with #tags' },
-  habits: { label: 'Daily habits', description: 'Your 3 daily check-boxes' },
+  habits: { label: 'Daily habits', description: 'Up to 6 custom daily check-boxes' },
   sleep: { label: 'Sleep tracker', description: 'Hours slept last night' },
   energy: { label: 'Energy', description: '1 to 5 rating' },
   productivity: { label: 'Focus', description: '1 to 5 rating' },
