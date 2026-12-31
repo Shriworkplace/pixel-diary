@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Calendar, Edit3, Pin, Plus, Search, Tag, Trash2, X } from 'lucide-react';
-import { JournalData, LayoutConfig, MOODS, StandaloneNote } from '../types';
-import { formatShortDate } from '../utils';
-import { ThemeTokens } from '../themes';
+import { JournalData, LayoutConfig, MOOD_SYMBOLS, MOODS, StandaloneNote } from '../types';
+import { formatShortDate, hasPixels } from '../utils';
+import { getReadableInk, ThemeTokens } from '../themes';
 import { MoodFace } from './MoodFace';
+import { PixelThumb } from './PixelCanvas';
 
 interface NotesViewProps {
   journal: JournalData;
@@ -16,10 +17,10 @@ interface NotesViewProps {
 
 const NOTE_COLORS: { id: StandaloneNote['color']; label: string; tint: string }[] = [
   { id: 'default', label: 'Default', tint: 'transparent' },
-  { id: 'lavender', label: 'Lavender', tint: 'rgba(104, 77, 190, 0.10)' },
-  { id: 'mint', label: 'Mint', tint: 'rgba(60, 191, 157, 0.12)' },
-  { id: 'amber', label: 'Amber', tint: 'rgba(255, 207, 98, 0.18)' },
-  { id: 'coral', label: 'Coral', tint: 'rgba(255, 145, 121, 0.15)' },
+  { id: 'lavender', label: 'Lavender', tint: 'rgba(75, 46, 131, 0.10)' },
+  { id: 'mint', label: 'Mint', tint: 'rgba(127, 167, 160, 0.18)' },
+  { id: 'amber', label: 'Amber', tint: 'rgba(242, 180, 65, 0.18)' },
+  { id: 'coral', label: 'Coral', tint: 'rgba(232, 111, 90, 0.14)' },
 ];
 
 export const NotesView: React.FC<NotesViewProps> = ({
@@ -34,6 +35,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<StandaloneNote | null>(null);
   const [tagInput, setTagInput] = useState('');
+  const accentInk = getReadableInk(layout.accentColor);
 
   const q = query.trim().toLowerCase();
 
@@ -54,7 +56,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const dailyNotes = useMemo(() => {
     const entries = Object.entries(journal.days)
-      .filter(([, e]) => e.note.trim().length > 0)
+      .filter(([, e]) => e.note.trim().length > 0 || hasPixels(e))
       .sort(([a], [b]) => b.localeCompare(a));
     if (!q) return entries;
     return entries.filter(([dateKey, e]) => {
@@ -113,37 +115,41 @@ export const NotesView: React.FC<NotesViewProps> = ({
       {/* Search + Sub-tabs */}
       <div className="pd-card">
         <div className="pd-row-between" style={{ marginBottom: 12 }}>
-          <div className="pd-segment">
+          <div className="pd-segment" role="tablist">
             <button
               type="button"
+              role="tab"
+              aria-selected={subTab === 'quick'}
               className={`pd-segment-btn ${subTab === 'quick' ? 'is-active' : ''}`}
               style={
                 subTab === 'quick'
-                  ? { background: layout.accentColor, color: '#fff' }
+                  ? { background: layout.accentColor, color: accentInk }
                   : { color: theme.muted }
               }
               onClick={() => setSubTab('quick')}
             >
-              Quick Notes ({journal.standaloneNotes?.length ?? 0})
+              Quick ({journal.standaloneNotes?.length ?? 0})
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={subTab === 'daily'}
               className={`pd-segment-btn ${subTab === 'daily' ? 'is-active' : ''}`}
               style={
                 subTab === 'daily'
-                  ? { background: layout.accentColor, color: '#fff' }
+                  ? { background: layout.accentColor, color: accentInk }
                   : { color: theme.muted }
               }
               onClick={() => setSubTab('daily')}
             >
-              Daily Notes ({dailyNotes.length})
+              Daily ({dailyNotes.length})
             </button>
           </div>
           {subTab === 'quick' && (
             <button
               type="button"
               className="pd-primary-pill"
-              style={{ background: layout.accentColor }}
+              style={{ background: layout.accentColor, color: accentInk }}
               onClick={startNewNote}
             >
               <Plus size={16} /> New
@@ -156,26 +162,37 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <input
             type="text"
             className="pd-search-input"
-            placeholder="Search notes, #tags, or dates..."
+            placeholder="Search notes, #tags, moods, or dates…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search notes"
           />
           {query && (
-            <button type="button" className="pd-clear-search" onClick={() => setQuery('')}>
+            <button
+              type="button"
+              className="pd-clear-search"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+            >
               <X size={14} />
             </button>
           )}
         </div>
       </div>
 
-      {/* Quick Note Editor Modal/Card */}
+      {/* Quick Note Editor Card */}
       {editing && (
         <div className="pd-card pd-note-editor" style={{ borderColor: layout.accentColor }}>
           <div className="pd-row-between" style={{ marginBottom: 8 }}>
             <span className="pd-section-title" style={{ marginBottom: 0 }}>
               {journal.standaloneNotes.some((n) => n.id === editing.id) ? 'Edit Note' : 'New Note'}
             </span>
-            <button type="button" className="pd-icon-btn" onClick={() => setEditing(null)}>
+            <button
+              type="button"
+              className="pd-icon-btn"
+              onClick={() => setEditing(null)}
+              aria-label="Close note editor"
+            >
               <X size={16} />
             </button>
           </div>
@@ -183,7 +200,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <input
             type="text"
             className="pd-input"
-            placeholder="Note title..."
+            placeholder="Note title…"
             value={editing.title}
             onChange={(e) => setEditing({ ...editing, title: e.target.value })}
             style={{ marginBottom: 8, fontWeight: 700 }}
@@ -191,12 +208,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
           <textarea
             className="pd-textarea"
             rows={5}
-            placeholder="Write your thoughts, lists, or ideas..."
+            placeholder="Write your thoughts, lists, or ideas…"
             value={editing.content}
             onChange={(e) => setEditing({ ...editing, content: e.target.value })}
           />
 
-          {/* Tags input */}
           <div className="pd-tag-editor">
             <Tag size={14} color={theme.muted} />
             <input
@@ -219,7 +235,11 @@ export const NotesView: React.FC<NotesViewProps> = ({
           {editing.tags.length > 0 && (
             <div className="pd-chip-row" style={{ marginTop: 8 }}>
               {editing.tags.map((t) => (
-                <span key={t} className="pd-chip pd-chip-sm" style={{ background: theme.pale, color: layout.accentColor }}>
+                <span
+                  key={t}
+                  className="pd-chip pd-chip-sm"
+                  style={{ background: theme.pale, color: layout.accentColor }}
+                >
                   #{t}
                   <button
                     type="button"
@@ -227,6 +247,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                     onClick={() =>
                       setEditing({ ...editing, tags: editing.tags.filter((x) => x !== t) })
                     }
+                    aria-label={`Remove tag ${t}`}
                   >
                     ×
                   </button>
@@ -235,7 +256,6 @@ export const NotesView: React.FC<NotesViewProps> = ({
             </div>
           )}
 
-          {/* Color & Pin */}
           <div className="pd-row-between" style={{ marginTop: 12 }}>
             <div className="pd-color-dots">
               {NOTE_COLORS.map((c) => (
@@ -244,11 +264,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   type="button"
                   className={`pd-color-dot ${editing.color === c.id ? 'is-selected' : ''}`}
                   style={{
-                    background: c.id === 'default' ? theme.blank : c.tint.replace(/0\.\d+\)/, '0.7)'),
+                    background:
+                      c.id === 'default' ? theme.blank : c.tint.replace(/0\.\d+\)/, '0.75)'),
                     borderColor: editing.color === c.id ? layout.accentColor : theme.line,
                   }}
                   onClick={() => setEditing({ ...editing, color: c.id })}
                   title={c.label}
+                  aria-label={`${c.label} note color`}
                 />
               ))}
             </div>
@@ -256,7 +278,9 @@ export const NotesView: React.FC<NotesViewProps> = ({
               <button
                 type="button"
                 className="pd-btn-sm"
-                style={editing.pinned ? { background: theme.pale, color: layout.accentColor } : undefined}
+                style={
+                  editing.pinned ? { background: theme.pale, color: layout.accentColor } : undefined
+                }
                 onClick={() => setEditing({ ...editing, pinned: !editing.pinned })}
               >
                 <Pin size={13} /> {editing.pinned ? 'Pinned' : 'Pin'}
@@ -264,7 +288,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               <button
                 type="button"
                 className="pd-primary-pill"
-                style={{ background: layout.accentColor }}
+                style={{ background: layout.accentColor, color: accentInk }}
                 onClick={handleSave}
               >
                 Save Note
@@ -339,15 +363,15 @@ export const NotesView: React.FC<NotesViewProps> = ({
         </>
       )}
 
-      {/* Daily Notes Timeline */}
+      {/* Daily Notes & Drawings Timeline */}
       {subTab === 'daily' && (
         <>
           {dailyNotes.length === 0 ? (
             <div className="pd-card pd-empty-state">
               <Calendar size={28} color={theme.muted} />
-              <div className="pd-empty-title">No daily notes found</div>
+              <div className="pd-empty-title">No daily notes or drawings yet</div>
               <div className="pd-muted-xs">
-                Write a note in the Today tab and it will appear in your timeline.
+                Write a note or sketch a 16×16 pixel memory in Today to see it here.
               </div>
             </div>
           ) : (
@@ -361,13 +385,37 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 <div className="pd-row-between" style={{ marginBottom: 6 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     {entry.mood !== null && (
-                      <MoodFace mood={entry.mood} color={journal.palette[entry.mood]} size={24} />
+                      <MoodFace mood={entry.mood} color={journal.palette[entry.mood]} size={26} />
                     )}
                     <span className="pd-note-title">{formatShortDate(dateKey)}</span>
+                    {entry.mood !== null && layout.showSymbols && (
+                      <span className="pd-muted-xs">
+                        {MOOD_SYMBOLS[entry.mood]} {MOODS[entry.mood]}
+                      </span>
+                    )}
                   </div>
-                  <span className="pd-muted-xs">{dateKey}</span>
+                  <span className="pd-muted-xs pd-tabular">{dateKey}</span>
                 </div>
-                <p className="pd-note-body" style={{ textAlign: 'left' }}>{entry.note}</p>
+
+                <div className="pd-timeline-content">
+                  {hasPixels(entry) && entry.pixels && (
+                    <div className="pd-thumb-frame" style={{ borderColor: theme.line, background: theme.cardAlt }}>
+                      <PixelThumb
+                        pixels={entry.pixels}
+                        moodPalette={journal.palette}
+                        size={48}
+                      />
+                    </div>
+                  )}
+                  {entry.note.trim() ? (
+                    <p className="pd-note-body" style={{ textAlign: 'left', margin: 0 }}>
+                      {entry.note}
+                    </p>
+                  ) : (
+                    <span className="pd-muted-xs">16×16 pixel drawing</span>
+                  )}
+                </div>
+
                 {(entry.tags ?? []).length > 0 && (
                   <div className="pd-chip-row" style={{ marginTop: 8 }}>
                     {(entry.tags ?? []).map((t) => (

@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -7,8 +7,10 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileDown,
   RotateCcw,
   Send,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import {
@@ -18,22 +20,26 @@ import {
   GridStyle,
   JournalData,
   LayoutConfig,
+  MOOD_SYMBOLS,
   MOODS,
   SECTION_META,
   StreakWidgetStyle,
   ThemeId,
   TodaySectionId,
 } from '../types';
-import { ACCENT_PRESETS, THEMES, ThemeTokens } from '../themes';
+import { ACCENT_PRESETS, getReadableInk, PALETTE_PRESETS, THEMES, ThemeTokens } from '../themes';
 
 interface CustomizeViewProps {
   layout: LayoutConfig;
   onChangeLayout: (next: LayoutConfig) => void;
   journal: JournalData;
   onUpdatePalette: (idx: number, hex: string) => void;
+  onApplyPalettePreset: (colors: [string, string, string, string, string]) => void;
   onUpdateHabitLabel: (idx: number, label: string) => void;
   onExportJson: () => void;
   onImportJson: (text: string) => void;
+  onOpenExport: () => void;
+  onDeleteAllData: () => void;
   onToggleReminder: (enabled: boolean, time: string) => void;
   onTestReminder: () => void;
   theme: ThemeTokens;
@@ -44,14 +50,19 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
   onChangeLayout,
   journal,
   onUpdatePalette,
+  onApplyPalettePreset,
   onUpdateHabitLabel,
   onExportJson,
   onImportJson,
+  onOpenExport,
+  onDeleteAllData,
   onToggleReminder,
   onTestReminder,
   theme,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [confirmWipe, setConfirmWipe] = useState(false);
+  const accentInk = getReadableInk(layout.accentColor);
 
   const moveSection = (idx: number, dir: -1 | 1) => {
     const next = [...layout.todayOrder];
@@ -72,7 +83,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
     <div className="pd-stack">
       {/* Theme & Accent */}
       <div className="pd-card">
-        <div className="pd-section-title">Theme & Accent</div>
+        <div className="pd-section-title">Theme &amp; Accent</div>
         <div className="pd-theme-grid">
           {(Object.keys(THEMES) as ThemeId[]).map((id) => {
             const t = THEMES[id];
@@ -88,6 +99,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
                   borderColor: active ? layout.accentColor : t.line,
                 }}
                 onClick={() => onChangeLayout({ ...layout, theme: id })}
+                aria-pressed={active}
               >
                 <span className="pd-theme-swatch" style={{ background: t.card, borderColor: t.line }} />
                 <span>{t.name}</span>
@@ -96,7 +108,9 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
           })}
         </div>
 
-        <div className="pd-muted-xs" style={{ marginTop: 12, marginBottom: 8 }}>Accent Color</div>
+        <div className="pd-muted-xs" style={{ marginTop: 14, marginBottom: 8 }}>
+          Accent Color
+        </div>
         <div className="pd-color-dots">
           {ACCENT_PRESETS.map((a) => (
             <button
@@ -109,6 +123,95 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
               }}
               onClick={() => onChangeLayout({ ...layout, accentColor: a.color })}
               title={a.name}
+              aria-label={`${a.name} accent color`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Mood Palette & Accessibility Symbols */}
+      <div className="pd-card">
+        <div className="pd-section-title">Mood Palette &amp; Accessibility</div>
+        <div className="pd-preset-row">
+          {PALETTE_PRESETS.map((preset) => {
+            const matches = preset.colors.every((c, i) => c.toLowerCase() === journal.palette[i].toLowerCase());
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className={`pd-preset-card ${matches ? 'is-selected' : ''}`}
+                style={{
+                  background: theme.cardAlt,
+                  borderColor: matches ? layout.accentColor : theme.line,
+                }}
+                onClick={() => onApplyPalettePreset(preset.colors)}
+              >
+                <div className="pd-preset-swatches">
+                  {preset.colors.map((hex, i) => (
+                    <span key={i} style={{ background: hex }} />
+                  ))}
+                </div>
+                <div className="pd-order-title">{preset.name}</div>
+                <div className="pd-muted-xs">{preset.description}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="pd-palette-row" style={{ marginTop: 14 }}>
+          {MOODS.map((label, idx) => (
+            <label key={label} className="pd-palette-item">
+              <input
+                type="color"
+                value={journal.palette[idx]}
+                onChange={(e) => onUpdatePalette(idx, e.target.value)}
+                className="pd-color-picker"
+                aria-label={`${label} mood color`}
+              />
+              <span className="pd-muted-xs">
+                {MOOD_SYMBOLS[idx]} {label}
+              </span>
+            </label>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className="pd-toggle-row"
+          style={{
+            background: layout.showSymbols ? theme.pale : theme.cardAlt,
+            borderColor: layout.showSymbols ? layout.accentColor : 'transparent',
+            marginTop: 14,
+          }}
+          onClick={() => onChangeLayout({ ...layout, showSymbols: !layout.showSymbols })}
+          aria-pressed={layout.showSymbols}
+        >
+          <div style={{ flex: 1, textAlign: 'left' }}>
+            <div className="pd-order-title">Pair colors with symbols (* + = − ×)</div>
+            <div className="pd-muted-xs">Recommended for color-blind accessibility &amp; clarity</div>
+          </div>
+          <span
+            className="pd-switch-track"
+            style={{ background: layout.showSymbols ? layout.accentColor : theme.line }}
+            aria-hidden="true"
+          >
+            <span className={`pd-switch-thumb ${layout.showSymbols ? 'is-on' : ''}`} />
+          </span>
+        </button>
+
+        <div className="pd-muted-xs" style={{ marginTop: 14, marginBottom: 6 }}>
+          Habit Labels
+        </div>
+        <div className="pd-habits-edit">
+          {journal.labels.map((label, idx) => (
+            <input
+              key={idx}
+              type="text"
+              className="pd-input"
+              maxLength={18}
+              value={label}
+              placeholder={`Habit ${idx + 1}`}
+              onChange={(e) => onUpdateHabitLabel(idx, e.target.value)}
             />
           ))}
         </div>
@@ -116,8 +219,10 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
 
       {/* Today Screen Layout Customizer */}
       <div className="pd-card">
-        <div className="pd-row-between" style={{ marginBottom: 6 }}>
-          <span className="pd-section-title" style={{ marginBottom: 0 }}>Today Screen Layout</span>
+        <div className="pd-row-between" style={{ marginBottom: 8 }}>
+          <span className="pd-section-title" style={{ marginBottom: 0 }}>
+            Today Screen Layout
+          </span>
           <span className="pd-muted-xs">Reorder or hide cards</span>
         </div>
         <div className="pd-order-list">
@@ -140,7 +245,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
                     className="pd-icon-btn-sm"
                     disabled={idx === 0}
                     onClick={() => moveSection(idx, -1)}
-                    aria-label="Move up"
+                    aria-label={`Move ${meta.label} up`}
                   >
                     <ArrowUp size={14} />
                   </button>
@@ -149,7 +254,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
                     className="pd-icon-btn-sm"
                     disabled={idx === layout.todayOrder.length - 1}
                     onClick={() => moveSection(idx, 1)}
-                    aria-label="Move down"
+                    aria-label={`Move ${meta.label} down`}
                   >
                     <ArrowDown size={14} />
                   </button>
@@ -162,7 +267,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
                         : undefined
                     }
                     onClick={() => toggleVisibility(id)}
-                    aria-label="Toggle visibility"
+                    aria-label={`${isHidden ? 'Show' : 'Hide'} ${meta.label}`}
                   >
                     {isHidden ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
@@ -175,10 +280,12 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
 
       {/* Year Grid Layout */}
       <div className="pd-card">
-        <div className="pd-section-title">Year Grid Layout</div>
+        <div className="pd-section-title">Year Grid &amp; Widgets</div>
 
-        <div className="pd-muted-xs" style={{ marginBottom: 6 }}>Grid View</div>
-        <div className="pd-chip-row" style={{ marginBottom: 12 }}>
+        <div className="pd-muted-xs" style={{ marginBottom: 6 }}>
+          Grid View
+        </div>
+        <div className="pd-chip-row" style={{ marginTop: 0, marginBottom: 12 }}>
           {(
             [
               ['classic', 'Classic 12×31'],
@@ -194,7 +301,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
                 className={`pd-chip ${active ? 'is-active' : ''}`}
                 style={
                   active
-                    ? { background: layout.accentColor, color: '#fff', borderColor: layout.accentColor }
+                    ? { background: layout.accentColor, color: accentInk, borderColor: layout.accentColor }
                     : undefined
                 }
                 onClick={() => onChangeLayout({ ...layout, gridStyle: id })}
@@ -205,8 +312,10 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
           })}
         </div>
 
-        <div className="pd-muted-xs" style={{ marginBottom: 6 }}>Pixel Shape</div>
-        <div className="pd-chip-row" style={{ marginBottom: 12 }}>
+        <div className="pd-muted-xs" style={{ marginBottom: 6 }}>
+          Pixel Shape
+        </div>
+        <div className="pd-chip-row" style={{ marginTop: 0, marginBottom: 12 }}>
           {(
             [
               ['rounded', 'Rounded'],
@@ -222,7 +331,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
                 className={`pd-chip ${active ? 'is-active' : ''}`}
                 style={
                   active
-                    ? { background: layout.accentColor, color: '#fff', borderColor: layout.accentColor }
+                    ? { background: layout.accentColor, color: accentInk, borderColor: layout.accentColor }
                     : undefined
                 }
                 onClick={() => onChangeLayout({ ...layout, cellShape: id })}
@@ -233,8 +342,10 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
           })}
         </div>
 
-        <div className="pd-muted-xs" style={{ marginBottom: 6 }}>Cell Density (Classic)</div>
-        <div className="pd-chip-row" style={{ marginBottom: 12 }}>
+        <div className="pd-muted-xs" style={{ marginBottom: 6 }}>
+          Cell Density (Classic)
+        </div>
+        <div className="pd-chip-row" style={{ marginTop: 0, marginBottom: 12 }}>
           {(
             [
               ['compact', 'Compact'],
@@ -250,7 +361,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
                 className={`pd-chip ${active ? 'is-active' : ''}`}
                 style={
                   active
-                    ? { background: layout.accentColor, color: '#fff', borderColor: layout.accentColor }
+                    ? { background: layout.accentColor, color: accentInk, borderColor: layout.accentColor }
                     : undefined
                 }
                 onClick={() => onChangeLayout({ ...layout, cellDensity: id })}
@@ -261,8 +372,10 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
           })}
         </div>
 
-        <div className="pd-muted-xs" style={{ marginTop: 12, marginBottom: 6 }}>Streak Widget Style</div>
-        <div className="pd-chip-row">
+        <div className="pd-muted-xs" style={{ marginBottom: 6 }}>
+          Streak Widget Style
+        </div>
+        <div className="pd-chip-row" style={{ marginTop: 0, marginBottom: 12 }}>
           {(
             [
               ['both', 'Mascot + Week'],
@@ -278,7 +391,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
                 className={`pd-chip ${active ? 'is-active' : ''}`}
                 style={
                   active
-                    ? { background: layout.accentColor, color: '#fff', borderColor: layout.accentColor }
+                    ? { background: layout.accentColor, color: accentInk, borderColor: layout.accentColor }
                     : undefined
                 }
                 onClick={() => onChangeLayout({ ...layout, streakWidgetStyle: id })}
@@ -289,8 +402,10 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
           })}
         </div>
 
-        <div className="pd-muted-xs" style={{ marginTop: 12, marginBottom: 6 }}>Start Tab</div>
-        <div className="pd-chip-row">
+        <div className="pd-muted-xs" style={{ marginBottom: 6 }}>
+          Start Tab
+        </div>
+        <div className="pd-chip-row" style={{ marginTop: 0 }}>
           {(
             [
               ['today', 'Today'],
@@ -306,7 +421,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
                 className={`pd-chip ${active ? 'is-active' : ''}`}
                 style={
                   active
-                    ? { background: layout.accentColor, color: '#fff', borderColor: layout.accentColor }
+                    ? { background: layout.accentColor, color: accentInk, borderColor: layout.accentColor }
                     : undefined
                 }
                 onClick={() => onChangeLayout({ ...layout, startTab: id })}
@@ -318,52 +433,21 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
         </div>
       </div>
 
-      {/* Mood Palette & Habits */}
-      <div className="pd-card">
-        <div className="pd-section-title">Mood Palette & Habits</div>
-        <div className="pd-palette-row">
-          {MOODS.map((label, idx) => (
-            <label key={label} className="pd-palette-item">
-              <input
-                type="color"
-                value={journal.palette[idx]}
-                onChange={(e) => onUpdatePalette(idx, e.target.value)}
-                className="pd-color-picker"
-              />
-              <span className="pd-muted-xs">{label}</span>
-            </label>
-          ))}
-        </div>
-
-        <div className="pd-muted-xs" style={{ marginTop: 12, marginBottom: 6 }}>Habit Labels</div>
-        <div className="pd-habits-edit">
-          {journal.labels.map((label, idx) => (
-            <input
-              key={idx}
-              type="text"
-              className="pd-input"
-              maxLength={18}
-              value={label}
-              placeholder={`Habit ${idx + 1}`}
-              onChange={(e) => onUpdateHabitLabel(idx, e.target.value)}
-            />
-          ))}
-        </div>
-      </div>
-
       {/* Daily Reminder Push Notifications */}
       <div className="pd-card">
         <div className="pd-row-between" style={{ marginBottom: 10 }}>
           <div>
-            <div className="pd-section-title" style={{ marginBottom: 2 }}>Daily Check-in Reminder</div>
-            <div className="pd-muted-xs">Push notification so you never break your streak</div>
+            <div className="pd-section-title" style={{ marginBottom: 2 }}>
+              Daily Check-in Reminder
+            </div>
+            <div className="pd-muted-xs">Local notification so you never break your streak</div>
           </div>
           <button
             type="button"
             className="pd-primary-pill"
             style={{
               background: layout.reminderEnabled ? layout.accentColor : theme.blank,
-              color: layout.reminderEnabled ? '#fff' : theme.ink,
+              color: layout.reminderEnabled ? accentInk : theme.ink,
             }}
             onClick={() => onToggleReminder(!layout.reminderEnabled, layout.reminderTime)}
           >
@@ -374,7 +458,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
 
         <div className="pd-row-between" style={{ marginTop: 8 }}>
           <label className="pd-muted-xs" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>Reminder time:</span>
+            <span>Time:</span>
             <input
               type="time"
               className="pd-input"
@@ -389,15 +473,21 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
         </div>
       </div>
 
-      {/* Data & Reset */}
+      {/* Data, Export & Danger Zone */}
       <div className="pd-card">
-        <div className="pd-section-title">Journal Data &amp; Backup</div>
+        <div className="pd-section-title">Data, Export &amp; Privacy</div>
+        <div className="pd-muted-xs" style={{ marginBottom: 10 }}>
+          All entries stay offline on this device. No account, no ads, no tracking.
+        </div>
         <div className="pd-actions-grid">
+          <button type="button" className="pd-action-btn" onClick={onOpenExport}>
+            <FileDown size={16} />
+            <span>PDF Export</span>
+          </button>
           <button type="button" className="pd-action-btn" onClick={onExportJson}>
             <Download size={16} />
-            <span>Export JSON Backup</span>
+            <span>Export JSON</span>
           </button>
-
           <button
             type="button"
             className="pd-action-btn"
@@ -406,7 +496,6 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
             <Upload size={16} />
             <span>Import JSON</span>
           </button>
-
           <button
             type="button"
             className="pd-action-btn"
@@ -415,6 +504,35 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
             <RotateCcw size={16} />
             <span>Reset Layout</span>
           </button>
+        </div>
+
+        <div className="pd-danger-zone" style={{ borderColor: 'rgba(184, 74, 57, 0.35)' }}>
+          {!confirmWipe ? (
+            <button
+              type="button"
+              className="pd-ghost-danger"
+              onClick={() => setConfirmWipe(true)}
+            >
+              <Trash2 size={15} /> Delete all journal data
+            </button>
+          ) : (
+            <div className="pd-confirm-row" style={{ flexWrap: 'wrap' }}>
+              <span className="pd-muted-xs">Erase every entry, note, drawing &amp; reward?</span>
+              <button
+                type="button"
+                className="pd-btn-sm pd-btn-danger"
+                onClick={() => {
+                  onDeleteAllData();
+                  setConfirmWipe(false);
+                }}
+              >
+                Delete Everything
+              </button>
+              <button type="button" className="pd-btn-sm" onClick={() => setConfirmWipe(false)}>
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
 
         <input

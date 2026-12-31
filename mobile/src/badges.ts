@@ -1,5 +1,5 @@
 import { JournalData } from './types';
-import { addDays, isEntryEmpty, toDateKey } from './utils';
+import { computeStreak, isEntryEmpty, toDateKey } from './utils';
 
 export type BadgeTier = 'bronze' | 'silver' | 'gold' | 'emerald' | 'cosmic';
 
@@ -38,31 +38,13 @@ export function computeGlobalStats(journal: JournalData): GlobalStreakStats {
     if (e.habits[0] && e.habits[1] && e.habits[2]) perfectHabitDays++;
   }
 
-  let bestStreak = 0;
-  let running = 0;
-  let prevKey: string | null = null;
-  for (const k of keys) {
-    if (prevKey && addDays(prevKey, 1) === k) {
-      running++;
-    } else {
-      running = 1;
-    }
-    if (running > bestStreak) bestStreak = running;
-    prevKey = k;
-  }
-
   const todayKey = toDateKey(new Date());
   const loggedToday = !isEntryEmpty(journal.days[todayKey]);
-  let currentStreak = 0;
-  let cursor = loggedToday ? todayKey : addDays(todayKey, -1);
-  while (!isEntryEmpty(journal.days[cursor])) {
-    currentStreak++;
-    cursor = addDays(cursor, -1);
-  }
+  const streak = computeStreak(keys, todayKey);
 
   return {
-    currentStreak,
-    bestStreak,
+    currentStreak: streak.current,
+    bestStreak: streak.best,
     totalLoggedDays,
     totalNotes,
     perfectHabitDays,
@@ -158,22 +140,22 @@ export function computeBadges(stats: GlobalStreakStats): BadgeDef[] {
 
 export const TIER_STYLES: Record<BadgeTier, { bg: string; border: string; label: string; glow: string }> = {
   bronze: {
-    bg: 'linear-gradient(135deg, #D98A5C 0%, #A85D34 100%)',
+    bg: 'linear-gradient(135deg, #D98A5C 0%, #9E542D 100%)',
     border: '#E5A982',
     label: 'Bronze',
     glow: 'rgba(217, 138, 92, 0.25)',
   },
   silver: {
-    bg: 'linear-gradient(135deg, #B8C4D8 0%, #6D7B94 100%)',
+    bg: 'linear-gradient(135deg, #9EAEC7 0%, #5F6D85 100%)',
     border: '#D4DCEC',
     label: 'Silver',
     glow: 'rgba(142, 158, 184, 0.28)',
   },
   gold: {
-    bg: 'linear-gradient(135deg, #FFD666 0%, #E09122 100%)',
-    border: '#FFE699',
+    bg: 'linear-gradient(135deg, #F2B441 0%, #C77C18 100%)',
+    border: '#FFE66D',
     label: 'Gold',
-    glow: 'rgba(255, 207, 98, 0.35)',
+    glow: 'rgba(242, 180, 65, 0.35)',
   },
   emerald: {
     bg: 'linear-gradient(135deg, #3CBF9D 0%, #1C7C66 100%)',
@@ -182,10 +164,10 @@ export const TIER_STYLES: Record<BadgeTier, { bg: string; border: string; label:
     glow: 'rgba(60, 191, 157, 0.32)',
   },
   cosmic: {
-    bg: 'linear-gradient(135deg, #8B6DF0 0%, #4E2FB8 100%)',
+    bg: 'linear-gradient(135deg, #7452C9 0%, #4B2E83 100%)',
     border: '#B8A4FF',
     label: 'Cosmic',
-    glow: 'rgba(104, 77, 190, 0.38)',
+    glow: 'rgba(75, 46, 131, 0.38)',
   },
 };
 

@@ -1,5 +1,15 @@
-import React, { useEffect, useState } from 'react';
-import { CalendarDays, CheckCircle2, Flame, LayoutGrid, NotebookPen, SlidersHorizontal, Trophy } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  CalendarDays,
+  CheckCircle2,
+  FileDown,
+  Flame,
+  LayoutGrid,
+  NotebookPen,
+  SlidersHorizontal,
+  Trophy,
+  Undo2,
+} from 'lucide-react';
 import { registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
@@ -15,7 +25,7 @@ import {
   StreakReward,
   TabId,
 } from './types';
-import { THEMES } from './themes';
+import { getReadableInk, THEMES } from './themes';
 import { isEntryEmpty, toDateKey } from './utils';
 import { computeBadges, computeGlobalStats, getCurrentWeekDays } from './badges';
 import { scheduleDailyReminder, sendTestNotification } from './notifications';
@@ -24,6 +34,7 @@ import { TodayView } from './components/TodayView';
 import { YearGridView } from './components/YearGridView';
 import { NotesView } from './components/NotesView';
 import { AwardsView } from './components/AwardsView';
+import { ExportView } from './components/ExportView';
 import { CustomizeView } from './components/CustomizeView';
 
 interface WidgetBridgePlugin {
@@ -31,7 +42,7 @@ interface WidgetBridgePlugin {
     streak: number;
     loggedToday: boolean;
     subtitle: string;
-    weekMask: string; // e.g. "1110100"
+    weekMask: string;
     weekCount: number;
   }): Promise<void>;
   requestPinWidget(): Promise<{ supported: boolean }>;
@@ -41,6 +52,22 @@ const WidgetBridge = registerPlugin<WidgetBridgePlugin>('WidgetBridge');
 
 const JOURNAL_KEY = 'pixel_diary_journal_v1';
 const LAYOUT_KEY = 'pixel_diary_layout_v1';
+
+interface ToastState {
+  message: string;
+  undo?: () => void;
+}
+
+function emptyJournal(): JournalData {
+  return {
+    version: 1,
+    palette: [...DEFAULT_PALETTE],
+    labels: [...DEFAULT_HABITS],
+    days: {},
+    standaloneNotes: [],
+    streakRewards: [],
+  };
+}
 
 function loadJournal(): JournalData {
   try {
@@ -57,23 +84,23 @@ function loadJournal(): JournalData {
       };
     }
   } catch {
-    // fallback
+    // fallback to clean journal
   }
-  return {
-    version: 1,
-    palette: [...DEFAULT_PALETTE],
-    labels: [...DEFAULT_HABITS],
-    days: {},
-    standaloneNotes: [],
-    streakRewards: [],
-  };
+  return emptyJournal();
 }
 
 function loadLayout(): LayoutConfig {
   try {
     const raw = localStorage.getItem(LAYOUT_KEY);
     if (raw) {
-      return { ...DEFAULT_LAYOUT, ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw) as Partial<LayoutConfig>;
+      const mergedOrder = parsed.todayOrder ? [...parsed.todayOrder] : [...DEFAULT_LAYOUT.todayOrder];
+      // Ensure newly added 'canvas' section appears for returning users
+      if (!mergedOrder.includes('canvas')) {
+        const moodIdx = mergedOrder.indexOf('mood');
+        mergedOrder.splice(moodIdx >= 0 ? moodIdx + 1 : 2, 0, 'canvas');
+      }
+      return { ...DEFAULT_LAYOUT, ...parsed, todayOrder: mergedOrder };
     }
   } catch {
     // fallback
@@ -81,16 +108,28 @@ function loadLayout(): LayoutConfig {
   return { ...DEFAULT_LAYOUT };
 }
 
+const NAV_ITEMS: { id: TabId; label: string; Icon: typeof CalendarDays; mobileVisible: boolean }[] = [
+  { id: 'today', label: 'Today', Icon: CheckCircle2, mobileVisible: true },
+  { id: 'year', label: 'Year', Icon: LayoutGrid, mobileVisible: true },
+  { id: 'notes', label: 'Notes', Icon: NotebookPen, mobileVisible: true },
+  { id: 'awards', label: 'Awards', Icon: Trophy, mobileVisible: true },
+  { id: 'export', label: 'Export', Icon: FileDown, mobileVisible: false },
+  { id: 'customize', label: 'Settings', Icon: SlidersHorizontal, mobileVisible: true },
+];
+
 export const App: React.FC = () => {
   const [personalJournal, setPersonalJournal] = useState<JournalData>(loadJournal);
   const [layout, setLayout] = useState<LayoutConfig>(loadLayout);
   const [tab, setTab] = useState<TabId>(() => loadLayout().startTab);
   const [dateKey, setDateKey] = useState<string>(() => toDateKey(new Date()));
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const activeJournal = personalJournal;
-  const theme = THEMES[layout.theme] ?? THEMES.lavender;
+  const theme = THEMES[layout.theme] ?? THEMES.warm;
+  const accentInk = getReadableInk(layout.accentColor);
+  const gStats = computeGlobalStats(activeJournal);
 
   useEffect(() => {
     localStorage.setItem(JOURNAL_KEY, JSON.stringify(personalJournal));
@@ -101,7 +140,6 @@ export const App: React.FC = () => {
   }, [layout]);
 
   useEffect(() => {
-    const gStats = computeGlobalStats(activeJournal);
     const weekDays = getCurrentWeekDays(activeJournal);
     const weekMask = weekDays.map((d) => (d.completed ? '1' : '0')).join('');
     const weekCount = weekDays.filter((d) => d.completed).length;
@@ -120,7 +158,7 @@ export const App: React.FC = () => {
       weekMask,
       weekCount,
     }).catch(() => {});
-  }, [activeJournal]);
+  }, [activeJournal, gStats]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -133,10 +171,11 @@ export const App: React.FC = () => {
     root.style.setProperty('--pd-blank', theme.blank);
     root.style.setProperty('--pd-pale', theme.pale);
     root.style.setProperty('--pd-accent', layout.accentColor);
+    root.style.setProperty('--pd-accent-ink', accentInk);
 
     StatusBar.setStyle({ style: theme.isDark ? Style.Dark : Style.Light }).catch(() => {});
     StatusBar.setBackgroundColor({ color: theme.bg }).catch(() => {});
-  }, [theme, layout.accentColor]);
+  }, [theme, layout.accentColor, accentInk]);
 
   useEffect(() => {
     const listenerPromise = CapApp.addListener('backButton', () => {
@@ -151,9 +190,15 @@ export const App: React.FC = () => {
     };
   }, [tab]);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2600);
+  const showToast = (message: string, undo?: () => void) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ message, undo });
+    toastTimerRef.current = window.setTimeout(() => setToast(null), undo ? 5200 : 2800);
+  };
+
+  const dismissToast = () => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast(null);
   };
 
   const triggerHaptic = () => {
@@ -177,12 +222,39 @@ export const App: React.FC = () => {
   };
 
   const handleClearDay = (key: string) => {
+    const previous = activeJournal.days[key];
+    if (!previous) return;
+    triggerHaptic();
     mutateJournal((prev) => {
       const nextDays = { ...prev.days };
       delete nextDays[key];
       return { ...prev, days: nextDays };
     });
-    showToast('Day cleared');
+    showToast('Day cleared', () => {
+      mutateJournal((prev) => ({
+        ...prev,
+        days: { ...prev.days, [key]: previous },
+      }));
+    });
+  };
+
+  const handleClearCanvasWithUndo = (key: string, previousPixels: number[]) => {
+    showToast('Drawing cleared', () => {
+      mutateJournal((prev) => {
+        const cur = prev.days[key] ?? {
+          mood: null,
+          energy: null,
+          productivity: null,
+          sleep: null,
+          habits: [false, false, false] as [boolean, boolean, boolean],
+          note: '',
+        };
+        return {
+          ...prev,
+          days: { ...prev.days, [key]: { ...cur, pixels: previousPixels } },
+        };
+      });
+    });
   };
 
   const handleSaveNote = (note: StandaloneNote) => {
@@ -190,20 +262,25 @@ export const App: React.FC = () => {
       const existing = prev.standaloneNotes ?? [];
       const idx = existing.findIndex((n) => n.id === note.id);
       const nextNotes =
-        idx >= 0
-          ? existing.map((n) => (n.id === note.id ? note : n))
-          : [note, ...existing];
+        idx >= 0 ? existing.map((n) => (n.id === note.id ? note : n)) : [note, ...existing];
       return { ...prev, standaloneNotes: nextNotes };
     });
     showToast('Note saved');
   };
 
   const handleDeleteNote = (id: string) => {
+    const previous = (activeJournal.standaloneNotes ?? []).find((n) => n.id === id);
+    if (!previous) return;
     mutateJournal((prev) => ({
       ...prev,
       standaloneNotes: (prev.standaloneNotes ?? []).filter((n) => n.id !== id),
     }));
-    showToast('Note deleted');
+    showToast('Note deleted', () => {
+      mutateJournal((prev) => ({
+        ...prev,
+        standaloneNotes: [previous, ...(prev.standaloneNotes ?? [])],
+      }));
+    });
   };
 
   const handleAddReward = (reward: StreakReward) => {
@@ -226,11 +303,18 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteReward = (id: string) => {
+    const previous = (activeJournal.streakRewards ?? []).find((r) => r.id === id);
+    if (!previous) return;
     mutateJournal((prev) => ({
       ...prev,
       streakRewards: (prev.streakRewards ?? []).filter((r) => r.id !== id),
     }));
-    showToast('Reward removed');
+    showToast('Reward removed', () => {
+      mutateJournal((prev) => ({
+        ...prev,
+        streakRewards: [previous, ...(prev.streakRewards ?? [])],
+      }));
+    });
   };
 
   const handlePinWidget = async () => {
@@ -284,168 +368,279 @@ export const App: React.FC = () => {
   const handleImportJson = (text: string) => {
     try {
       const parsed = JSON.parse(text) as Partial<JournalData>;
-      if (!parsed.days || typeof parsed.days !== 'object') {
+      if (!parsed || typeof parsed !== 'object' || !parsed.days || typeof parsed.days !== 'object') {
         showToast('Invalid journal JSON file');
         return;
       }
+      if (parsed.palette && (!Array.isArray(parsed.palette) || parsed.palette.length !== 5)) {
+        showToast('Invalid palette format in backup');
+        return;
+      }
+      const previous = activeJournal;
       setPersonalJournal({
         version: 1,
         palette: parsed.palette ?? [...DEFAULT_PALETTE],
         labels: parsed.labels ?? [...DEFAULT_HABITS],
         days: parsed.days,
-        standaloneNotes: parsed.standaloneNotes ?? [],
-        streakRewards: parsed.streakRewards ?? [],
+        standaloneNotes: Array.isArray(parsed.standaloneNotes) ? parsed.standaloneNotes : [],
+        streakRewards: Array.isArray(parsed.streakRewards) ? parsed.streakRewards : [],
       });
-      showToast('Journal imported!');
+      showToast('Journal imported', () => setPersonalJournal(previous));
     } catch {
       showToast('Could not parse JSON file');
     }
   };
 
+  const handleDeleteAllData = () => {
+    const previous = activeJournal;
+    setPersonalJournal(emptyJournal());
+    showToast('All journal data deleted', () => setPersonalJournal(previous));
+  };
+
+  const isSplitEligible = tab === 'today' || tab === 'year';
+
   return (
-    <div className="pd-app">
-      {/* Top App Bar */}
-      <header className="pd-topbar">
-        <div className="pd-brand">
+    <div className="pd-shell">
+      {/* Tablet / Desktop Navigation Rail (>= 600px) */}
+      <aside className="pd-rail" aria-label="Primary navigation">
+        <div className="pd-rail-logo" title="Pixel Diary">
           <AppLogo size={32} />
-          <div>
-            <div className="pd-app-title">Pixel Diary</div>
-            {!layout.compactHeader && (
-              <div className="pd-app-sub">Year in Pixels</div>
-            )}
+        </div>
+        <nav className="pd-rail-nav">
+          {NAV_ITEMS.map(({ id, label, Icon }) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`pd-rail-item ${active ? 'is-active' : ''}`}
+                style={{ color: active ? layout.accentColor : theme.muted }}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  triggerHaptic();
+                  setTab(id);
+                }}
+              >
+                <span
+                  className="pd-rail-pill"
+                  style={active ? { background: theme.pale } : undefined}
+                >
+                  <Icon size={20} />
+                </span>
+                <span className="pd-rail-label">{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="pd-app">
+        <header className="pd-topbar">
+          <div className="pd-brand">
+            <span className="pd-topbar-logo">
+              <AppLogo size={30} />
+            </span>
+            <div>
+              <div className="pd-app-title">Pixel Diary</div>
+              {!layout.compactHeader && (
+                <div className="pd-app-sub">Private · Offline · Year in Pixels</div>
+              )}
+            </div>
           </div>
+
+          <div className="pd-topbar-actions">
+            <button
+              type="button"
+              className="pd-icon-btn pd-topbar-export"
+              onClick={() => setTab('export')}
+              aria-label="Export PDF or JSON backup"
+              title="Export PDF & Backup"
+            >
+              <FileDown size={17} />
+            </button>
+            <button
+              type="button"
+              className="pd-pill-btn pd-tabular"
+              style={{
+                background: theme.pale,
+                color: layout.accentColor,
+                borderColor: 'transparent',
+              }}
+              onClick={() => setTab('awards')}
+              aria-label={`${gStats.currentStreak} day streak. Open awards.`}
+            >
+              <Flame size={14} />
+              <span>{gStats.currentStreak}d</span>
+            </button>
+          </div>
+        </header>
+
+        <main className={`pd-main ${isSplitEligible ? 'is-split-enabled' : ''}`}>
+          {/* Desktop Split View (>= 1024px): Year Grid sits beside Today Editor */}
+          {isSplitEligible ? (
+            <div className="pd-split-grid">
+              <section
+                className={`pd-split-editor ${tab === 'today' ? 'is-active-pane' : ''}`}
+                aria-label="Daily entry editor"
+              >
+                <TodayView
+                  dateKey={dateKey}
+                  onChangeDate={(k) => {
+                    setDateKey(k);
+                    setYear(Number(k.slice(0, 4)));
+                  }}
+                  journal={activeJournal}
+                  onUpdateDay={handleUpdateDay}
+                  onClearDay={handleClearDay}
+                  onClearCanvasWithUndo={handleClearCanvasWithUndo}
+                  onOpenAwards={() => setTab('awards')}
+                  layout={layout}
+                  theme={theme}
+                  onHaptic={triggerHaptic}
+                />
+              </section>
+              <section
+                className={`pd-split-calendar ${tab === 'year' ? 'is-active-pane' : ''}`}
+                aria-label="Year in pixels grid"
+              >
+                <YearGridView
+                  year={year}
+                  onChangeYear={setYear}
+                  selectedDateKey={dateKey}
+                  onSelectDay={(k) => {
+                    triggerHaptic();
+                    setDateKey(k);
+                    if (window.innerWidth < 1024) setTab('today');
+                  }}
+                  onEditDay={(k) => {
+                    setDateKey(k);
+                    setTab('today');
+                  }}
+                  journal={activeJournal}
+                  layout={layout}
+                  theme={theme}
+                />
+              </section>
+            </div>
+          ) : null}
+
+          {tab === 'notes' && (
+            <div className="pd-single-col">
+              <NotesView
+                journal={activeJournal}
+                onSaveNote={handleSaveNote}
+                onDeleteNote={handleDeleteNote}
+                onOpenDay={(k) => {
+                  setDateKey(k);
+                  setYear(Number(k.slice(0, 4)));
+                  setTab('today');
+                }}
+                layout={layout}
+                theme={theme}
+              />
+            </div>
+          )}
+
+          {tab === 'awards' && (
+            <div className="pd-single-col">
+              <AwardsView
+                journal={activeJournal}
+                onAddReward={handleAddReward}
+                onClaimReward={handleClaimReward}
+                onDeleteReward={handleDeleteReward}
+                onPinWidget={handlePinWidget}
+                layout={layout}
+                theme={theme}
+              />
+            </div>
+          )}
+
+          {tab === 'export' && (
+            <div className="pd-single-col">
+              <ExportView
+                year={year}
+                onChangeYear={setYear}
+                journal={activeJournal}
+                layout={layout}
+                theme={theme}
+                onExportJson={handleExportJson}
+                onImportJson={handleImportJson}
+                onShowToast={(msg) => showToast(msg)}
+              />
+            </div>
+          )}
+
+          {tab === 'customize' && (
+            <div className="pd-single-col">
+              <CustomizeView
+                layout={layout}
+                onChangeLayout={setLayout}
+                journal={activeJournal}
+                onUpdatePalette={(idx, hex) =>
+                  mutateJournal((prev) => {
+                    const next = [...prev.palette] as [string, string, string, string, string];
+                    next[idx] = hex;
+                    return { ...prev, palette: next };
+                  })
+                }
+                onApplyPalettePreset={(colors) => {
+                  mutateJournal((prev) => ({ ...prev, palette: [...colors] }));
+                  showToast('Palette updated');
+                }}
+                onUpdateHabitLabel={(idx, label) =>
+                  mutateJournal((prev) => {
+                    const next = [...prev.labels] as [string, string, string];
+                    next[idx] = label;
+                    return { ...prev, labels: next };
+                  })
+                }
+                onExportJson={handleExportJson}
+                onImportJson={handleImportJson}
+                onOpenExport={() => setTab('export')}
+                onDeleteAllData={handleDeleteAllData}
+                onToggleReminder={async (enabled, time) => {
+                  const res = await scheduleDailyReminder(enabled, time, gStats.currentStreak);
+                  if (enabled && !res.granted) {
+                    setLayout((prev) => ({ ...prev, reminderEnabled: false, reminderTime: time }));
+                  } else {
+                    setLayout((prev) => ({ ...prev, reminderEnabled: enabled, reminderTime: time }));
+                  }
+                  showToast(res.message);
+                }}
+                onTestReminder={async () => {
+                  const ok = await sendTestNotification(gStats.currentStreak);
+                  showToast(ok ? 'Test notification sent' : 'Enable notification permission first');
+                }}
+                theme={theme}
+              />
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Undoable Toast Notification */}
+      {toast && (
+        <div className="pd-toast" role="status" aria-live="polite">
+          <span>{toast.message}</span>
+          {toast.undo && (
+            <button
+              type="button"
+              className="pd-toast-undo"
+              onClick={() => {
+                toast.undo?.();
+                dismissToast();
+              }}
+            >
+              <Undo2 size={13} /> Undo
+            </button>
+          )}
         </div>
+      )}
 
-        <div className="pd-topbar-actions">
-          <button
-            type="button"
-            className="pd-pill-btn"
-            style={{ background: theme.pale, color: layout.accentColor, borderColor: 'transparent' }}
-            onClick={() => setTab('awards')}
-          >
-            <Flame size={14} />
-            <span>{computeGlobalStats(activeJournal).currentStreak}d</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Scrollable Content */}
-      <main className="pd-main">
-        {tab === 'today' && (
-          <TodayView
-            dateKey={dateKey}
-            onChangeDate={(k) => {
-              setDateKey(k);
-              setYear(Number(k.slice(0, 4)));
-            }}
-            journal={activeJournal}
-            onUpdateDay={handleUpdateDay}
-            onClearDay={handleClearDay}
-            onOpenAwards={() => setTab('awards')}
-            layout={layout}
-            theme={theme}
-            onHaptic={triggerHaptic}
-          />
-        )}
-
-        {tab === 'year' && (
-          <YearGridView
-            year={year}
-            onChangeYear={setYear}
-            selectedDateKey={dateKey}
-            onSelectDay={(k) => {
-              triggerHaptic();
-              setDateKey(k);
-              setTab('today');
-            }}
-            journal={activeJournal}
-            layout={layout}
-            theme={theme}
-          />
-        )}
-
-        {tab === 'notes' && (
-          <NotesView
-            journal={activeJournal}
-            onSaveNote={handleSaveNote}
-            onDeleteNote={handleDeleteNote}
-            onOpenDay={(k) => {
-              setDateKey(k);
-              setYear(Number(k.slice(0, 4)));
-              setTab('today');
-            }}
-            layout={layout}
-            theme={theme}
-          />
-        )}
-
-        {tab === 'awards' && (
-          <AwardsView
-            journal={activeJournal}
-            onAddReward={handleAddReward}
-            onClaimReward={handleClaimReward}
-            onDeleteReward={handleDeleteReward}
-            onPinWidget={handlePinWidget}
-            layout={layout}
-            theme={theme}
-          />
-        )}
-
-        {tab === 'customize' && (
-          <CustomizeView
-            layout={layout}
-            onChangeLayout={setLayout}
-            journal={activeJournal}
-            onUpdatePalette={(idx, hex) =>
-              mutateJournal((prev) => {
-                const next = [...prev.palette] as [string, string, string, string, string];
-                next[idx] = hex;
-                return { ...prev, palette: next };
-              })
-            }
-            onUpdateHabitLabel={(idx, label) =>
-              mutateJournal((prev) => {
-                const next = [...prev.labels] as [string, string, string];
-                next[idx] = label;
-                return { ...prev, labels: next };
-              })
-            }
-            onExportJson={handleExportJson}
-            onImportJson={handleImportJson}
-            onToggleReminder={async (enabled, time) => {
-              const gStats = computeGlobalStats(activeJournal);
-              const res = await scheduleDailyReminder(enabled, time, gStats.currentStreak);
-              if (enabled && !res.granted) {
-                setLayout((prev) => ({ ...prev, reminderEnabled: false, reminderTime: time }));
-              } else {
-                setLayout((prev) => ({ ...prev, reminderEnabled: enabled, reminderTime: time }));
-              }
-              showToast(res.message);
-            }}
-            onTestReminder={async () => {
-              const gStats = computeGlobalStats(activeJournal);
-              const ok = await sendTestNotification(gStats.currentStreak);
-              showToast(ok ? 'Test notification sent' : 'Enable notification permission first');
-            }}
-            theme={theme}
-          />
-        )}
-      </main>
-
-      {/* Toast Notification */}
-      {toast && <div className="pd-toast">{toast}</div>}
-
-      {/* Bottom Navigation Bar */}
-      <nav className="pd-bottom-nav">
-        {(
-          [
-            { id: 'today', label: 'Today', Icon: CheckCircle2 },
-            { id: 'year', label: 'Year', Icon: LayoutGrid },
-            { id: 'notes', label: 'Notes', Icon: NotebookPen },
-            { id: 'awards', label: 'Awards', Icon: Trophy },
-            { id: 'customize', label: 'Layout', Icon: SlidersHorizontal },
-          ] as { id: TabId; label: string; Icon: typeof CalendarDays }[]
-        ).map(({ id, label, Icon }) => {
+      {/* Mobile Bottom Navigation Bar (< 600px) */}
+      <nav className="pd-bottom-nav" aria-label="Primary navigation">
+        {NAV_ITEMS.filter((i) => i.mobileVisible).map(({ id, label, Icon }) => {
           const active = tab === id;
           return (
             <button
@@ -453,6 +648,7 @@ export const App: React.FC = () => {
               type="button"
               className={`pd-nav-item ${active ? 'is-active' : ''}`}
               style={{ color: active ? layout.accentColor : theme.muted }}
+              aria-current={active ? 'page' : undefined}
               onClick={() => {
                 triggerHaptic();
                 setTab(id);

@@ -1,13 +1,40 @@
-import React, { useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Flame, Gift, Minus, Plus, RotateCcw, Trash2, Trophy } from 'lucide-react';
-import { DayEntry, JournalData, LayoutConfig, MOODS, TodaySectionId } from '../types';
-import { addDays, computeYearStats, emptyEntry, formatDisplayDate, formatSleep, isEntryEmpty, toDateKey } from '../utils';
+import React from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Gift,
+  Minus,
+  Plus,
+  Trash2,
+  Trophy,
+} from 'lucide-react';
+import {
+  DayEntry,
+  JournalData,
+  LayoutConfig,
+  MOOD_SYMBOLS,
+  MOODS,
+  TodaySectionId,
+} from '../types';
+import {
+  addDays,
+  computeYearStats,
+  emptyEntry,
+  formatDisplayDate,
+  formatSleep,
+  hasPixels,
+  isEntryEmpty,
+  toDateKey,
+} from '../utils';
 import { computeBadges, computeGlobalStats, getCurrentWeekDays } from '../badges';
 import { MoodFace } from './MoodFace';
+import { PixelCanvas } from './PixelCanvas';
 import { PixelLandscape } from './PixelLandscape';
 import { RewardIcon } from './RewardIcon';
 import { StreakMascot } from './StreakMascot';
-import { ThemeTokens } from '../themes';
+import { getReadableInk, ThemeTokens } from '../themes';
 
 interface TodayViewProps {
   dateKey: string;
@@ -15,6 +42,7 @@ interface TodayViewProps {
   journal: JournalData;
   onUpdateDay: (key: string, entry: DayEntry) => void;
   onClearDay: (key: string) => void;
+  onClearCanvasWithUndo?: (key: string, previousPixels: number[]) => void;
   onOpenAwards?: () => void;
   layout: LayoutConfig;
   theme: ThemeTokens;
@@ -29,17 +57,18 @@ export const TodayView: React.FC<TodayViewProps> = ({
   journal,
   onUpdateDay,
   onClearDay,
+  onClearCanvasWithUndo,
   onOpenAwards,
   layout,
   theme,
   onHaptic,
 }) => {
-  const [confirmClear, setConfirmClear] = useState(false);
   const todayKey = toDateKey(new Date());
   const isToday = dateKey === todayKey;
   const entry = journal.days[dateKey] ?? emptyEntry();
   const year = Number(dateKey.slice(0, 4));
   const stats = computeYearStats(journal, year);
+  const accentInk = getReadableInk(layout.accentColor);
 
   const patch = (partial: Partial<DayEntry>) => {
     onHaptic?.();
@@ -69,8 +98,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <PixelLandscape className="pd-banner-canvas" />
             <div className="pd-banner-overlay">
               <div>
-                <div className="pd-banner-year">{year}</div>
-                <div className="pd-banner-sub">
+                <div className="pd-banner-year pd-tabular">{year}</div>
+                <div className="pd-banner-sub pd-tabular">
                   {stats.loggedDays} of {stats.totalDays} days logged ({pct}%)
                 </div>
                 <div className="pd-progress-track">
@@ -81,7 +110,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 </div>
               </div>
               {stats.currentStreak > 0 && (
-                <div className="pd-streak-pill" style={{ background: theme.card, color: theme.ink }}>
+                <div className="pd-streak-pill pd-tabular" style={{ background: theme.card, color: theme.ink }}>
                   <Flame size={14} color={layout.accentColor} />
                   <span>{stats.currentStreak}d streak</span>
                 </div>
@@ -120,21 +149,25 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <StreakMascot loggedToday={gStats.loggedToday} streak={gStats.currentStreak} size={42} />
                   <div style={{ textAlign: 'left' }}>
-                    <div style={{ fontWeight: 700, fontSize: 15 }}>
+                    <div className="pd-tabular" style={{ fontWeight: 700, fontSize: 15 }}>
                       {gStats.loggedToday
-                        ? `${gStats.currentStreak} day streak`
+                        ? `${gStats.currentStreak} day streak · Done today`
                         : gStats.currentStreak > 0
-                        ? `${gStats.currentStreak}d streak at risk`
-                        : 'Streak incomplete today'}
+                        ? `${gStats.currentStreak}d streak · Log today`
+                        : 'Start a new streak today'}
                     </div>
                     <div className="pd-muted-xs" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       {nextReward ? (
                         <>
                           <RewardIcon name={nextReward.icon} size={12} color={layout.accentColor} />
-                          <span>{nextReward.title} ({current}/{target}d)</span>
+                          <span>
+                            {nextReward.title} ({current}/{target}d)
+                          </span>
                         </>
                       ) : nextBadge ? (
-                        <span>Next badge: {nextBadge.title} ({current}/{target})</span>
+                        <span>
+                          Next badge: {nextBadge.title} ({current}/{target})
+                        </span>
                       ) : (
                         <span>All badges unlocked!</span>
                       )}
@@ -144,18 +177,22 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <span
                   className="pd-chip pd-chip-sm"
                   style={{
-                    background: readyToClaim ? '#3CBF9D' : !gStats.loggedToday ? '#FF9179' : theme.pale,
+                    background: readyToClaim
+                      ? '#1F7A63'
+                      : !gStats.loggedToday
+                      ? '#B84A39'
+                      : theme.pale,
                     color: readyToClaim || !gStats.loggedToday ? '#fff' : layout.accentColor,
                     borderColor: 'transparent',
                   }}
                 >
                   {readyToClaim ? (
                     <>
-                      <Gift size={12} /> Claim!
+                      <Gift size={12} /> Claim
                     </>
                   ) : !gStats.loggedToday ? (
                     <>
-                      <Flame size={12} /> Save it
+                      <Flame size={12} /> Log
                     </>
                   ) : (
                     <>
@@ -169,8 +206,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
             {showWeekly && (
               <div className="pd-weekly-strip" style={{ marginTop: showMascot ? 12 : 0 }}>
                 <div className="pd-row-between" style={{ marginBottom: 8 }}>
-                  <span className="pd-muted-xs" style={{ fontWeight: 700 }}>This week</span>
-                  <span className="pd-muted-xs" style={{ color: layout.accentColor, fontWeight: 700 }}>
+                  <span className="pd-muted-xs" style={{ fontWeight: 700 }}>
+                    This week
+                  </span>
+                  <span className="pd-muted-xs pd-tabular" style={{ color: layout.accentColor, fontWeight: 700 }}>
                     {weekCompleted} / 7 days
                   </span>
                 </div>
@@ -184,7 +223,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
                           borderColor: wd.isToday ? layout.accentColor : 'transparent',
                         }}
                       />
-                      <span className="pd-week-day-lbl" style={{ color: wd.isToday ? layout.accentColor : theme.muted }}>
+                      <span
+                        className="pd-week-day-lbl"
+                        style={{ color: wd.isToday ? layout.accentColor : theme.muted }}
+                      >
                         {wd.label}
                       </span>
                     </div>
@@ -198,7 +240,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 className="pd-reward-fill"
                 style={{
                   width: `${pct}%`,
-                  background: readyToClaim ? '#3CBF9D' : layout.accentColor,
+                  background: readyToClaim ? '#1F7A63' : layout.accentColor,
                 }}
               />
             </div>
@@ -209,14 +251,36 @@ export const TodayView: React.FC<TodayViewProps> = ({
       case 'mood':
         return (
           <div key={id} className="pd-card">
-            <div className="pd-section-title">How are you feeling?</div>
-            <div className="pd-mood-row">
+            <div className="pd-row-between" style={{ marginBottom: 12 }}>
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>
+                How are you feeling?
+              </span>
+              {entry.mood !== null && (
+                <span
+                  className="pd-chip pd-chip-sm"
+                  style={{
+                    background: journal.palette[entry.mood],
+                    color: getReadableInk(journal.palette[entry.mood]),
+                    borderColor: 'transparent',
+                  }}
+                >
+                  <span>{MOOD_SYMBOLS[entry.mood]}</span>
+                  <span>{MOODS[entry.mood]}</span>
+                </span>
+              )}
+            </div>
+            <div className="pd-mood-row" role="radiogroup" aria-label="Select daily mood">
               {MOODS.map((label, idx) => {
                 const selected = entry.mood === idx;
+                const color = journal.palette[idx];
+                const sym = MOOD_SYMBOLS[idx];
                 return (
                   <button
                     key={label}
                     type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={`${label} (${sym})`}
                     className={`pd-mood-btn ${selected ? 'is-selected' : ''}`}
                     style={
                       selected
@@ -228,7 +292,22 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     }
                     onClick={() => patch({ mood: selected ? null : idx })}
                   >
-                    <MoodFace mood={idx} color={journal.palette[idx]} size={40} />
+                    <span className="pd-mood-face-wrap">
+                      <MoodFace mood={idx} color={color} size={40} />
+                      {layout.showSymbols && (
+                        <span
+                          className="pd-mood-sym-badge"
+                          style={{
+                            background: theme.card,
+                            color: theme.ink,
+                            borderColor: selected ? layout.accentColor : theme.line,
+                          }}
+                          aria-hidden="true"
+                        >
+                          {sym}
+                        </span>
+                      )}
+                    </span>
                     <span
                       className="pd-mood-label"
                       style={{ color: selected ? layout.accentColor : theme.muted }}
@@ -242,11 +321,85 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         );
 
+      case 'canvas':
+        return (
+          <div key={id} className="pd-card">
+            <div className="pd-row-between" style={{ marginBottom: 10 }}>
+              <div>
+                <div className="pd-section-title" style={{ marginBottom: 1 }}>
+                  Pixel drawing
+                </div>
+                <div className="pd-muted-xs">16×16 memory canvas · autosaves as you draw</div>
+              </div>
+              {hasPixels(entry) && (
+                <span className="pd-chip pd-chip-sm" style={{ background: theme.pale, color: layout.accentColor, borderColor: 'transparent' }}>
+                  Saved
+                </span>
+              )}
+            </div>
+            <PixelCanvas
+              pixels={entry.pixels}
+              moodPalette={journal.palette}
+              accentColor={layout.accentColor}
+              theme={theme}
+              onHaptic={onHaptic}
+              onChange={(nextPixels) => onUpdateDay(dateKey, { ...entry, pixels: nextPixels })}
+              onClearWithUndo={(prev) => onClearCanvasWithUndo?.(dateKey, prev)}
+            />
+          </div>
+        );
+
+      case 'note':
+        return (
+          <div key={id} className="pd-card">
+            <div className="pd-row-between" style={{ marginBottom: 8 }}>
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>
+                Daily note
+              </span>
+              <span className="pd-muted-xs pd-tabular">{entry.note.length}/2000</span>
+            </div>
+            <textarea
+              className="pd-textarea"
+              rows={4}
+              maxLength={2000}
+              placeholder="Write a quick reflection, highlight, or thought for today…"
+              value={entry.note}
+              onChange={(e) => onUpdateDay(dateKey, { ...entry, note: e.target.value })}
+            />
+            <div className="pd-chip-row" style={{ marginTop: 10 }}>
+              {QUICK_TAGS.map((tag) => {
+                const active = (entry.tags ?? []).includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`pd-chip pd-chip-sm ${active ? 'is-active' : ''}`}
+                    style={
+                      active
+                        ? {
+                            background: theme.pale,
+                            color: layout.accentColor,
+                            borderColor: layout.accentColor,
+                          }
+                        : undefined
+                    }
+                    onClick={() => toggleTag(tag)}
+                  >
+                    #{tag}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+
       case 'sleep':
         return (
           <div key={id} className="pd-card">
             <div className="pd-row-between">
-              <span className="pd-section-title" style={{ marginBottom: 0 }}>Sleep</span>
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>
+                Sleep
+              </span>
               <div className="pd-stepper">
                 <button
                   type="button"
@@ -255,13 +408,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     const cur = entry.sleep ?? 16;
                     patch({ sleep: Math.max(0, cur - 1) });
                   }}
-                  aria-label="Decrease sleep"
+                  aria-label="Decrease sleep by 30 minutes"
                 >
                   <Minus size={16} />
                 </button>
                 <button
                   type="button"
-                  className="pd-sleep-val"
+                  className="pd-sleep-val pd-tabular"
                   style={{ color: entry.sleep !== null ? layout.accentColor : theme.muted }}
                   onClick={() => {
                     if (entry.sleep === null) patch({ sleep: 16 });
@@ -277,7 +430,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     const cur = entry.sleep ?? 15;
                     patch({ sleep: Math.min(48, cur + 1) });
                   }}
-                  aria-label="Increase sleep"
+                  aria-label="Increase sleep by 30 minutes"
                 >
                   <Plus size={16} />
                 </button>
@@ -290,10 +443,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   <button
                     key={halfH}
                     type="button"
-                    className={`pd-chip ${active ? 'is-active' : ''}`}
+                    className={`pd-chip pd-tabular ${active ? 'is-active' : ''}`}
                     style={
                       active
-                        ? { background: layout.accentColor, color: '#fff', borderColor: layout.accentColor }
+                        ? {
+                            background: layout.accentColor,
+                            color: accentInk,
+                            borderColor: layout.accentColor,
+                          }
                         : undefined
                     }
                     onClick={() => patch({ sleep: active ? null : halfH })}
@@ -310,8 +467,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
         return (
           <div key={id} className="pd-card">
             <div className="pd-row-between">
-              <span className="pd-section-title" style={{ marginBottom: 0 }}>Energy</span>
-              <div className="pd-rating-row">
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>
+                Energy
+              </span>
+              <div className="pd-rating-row" role="group" aria-label="Energy level 1 to 5">
                 {[1, 2, 3, 4, 5].map((n) => {
                   const active = entry.energy !== null && entry.energy >= n;
                   const exact = entry.energy === n;
@@ -319,11 +478,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     <button
                       key={n}
                       type="button"
-                      className="pd-rating-pill"
+                      className="pd-rating-pill pd-tabular"
                       style={{
                         background: active ? layout.accentColor : theme.blank,
-                        color: active ? '#fff' : theme.muted,
+                        color: active ? accentInk : theme.muted,
                       }}
+                      aria-pressed={exact}
                       onClick={() => patch({ energy: exact ? null : n })}
                     >
                       {n}
@@ -339,8 +499,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
         return (
           <div key={id} className="pd-card">
             <div className="pd-row-between">
-              <span className="pd-section-title" style={{ marginBottom: 0 }}>Productivity</span>
-              <div className="pd-rating-row">
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>
+                Productivity
+              </span>
+              <div className="pd-rating-row" role="group" aria-label="Productivity level 1 to 5">
                 {[1, 2, 3, 4, 5].map((n) => {
                   const active = entry.productivity !== null && entry.productivity >= n;
                   const exact = entry.productivity === n;
@@ -348,11 +510,12 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     <button
                       key={n}
                       type="button"
-                      className="pd-rating-pill"
+                      className="pd-rating-pill pd-tabular"
                       style={{
                         background: active ? layout.accentColor : theme.blank,
-                        color: active ? '#fff' : theme.muted,
+                        color: active ? accentInk : theme.muted,
                       }}
+                      aria-pressed={exact}
                       onClick={() => patch({ productivity: exact ? null : n })}
                     >
                       {n}
@@ -369,8 +532,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
         return (
           <div key={id} className="pd-card">
             <div className="pd-row-between" style={{ marginBottom: 10 }}>
-              <span className="pd-section-title" style={{ marginBottom: 0 }}>Daily habits</span>
-              <span className="pd-count-badge" style={{ color: layout.accentColor }}>
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>
+                Daily habits
+              </span>
+              <span className="pd-count-badge pd-tabular" style={{ color: layout.accentColor }}>
                 {doneCount} / 3
               </span>
             </div>
@@ -381,6 +546,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   <button
                     key={idx}
                     type="button"
+                    aria-pressed={checked}
                     className={`pd-habit-pill ${checked ? 'is-checked' : ''}`}
                     style={
                       checked
@@ -397,7 +563,11 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       className="pd-checkbox"
                       style={
                         checked
-                          ? { background: layout.accentColor, borderColor: layout.accentColor }
+                          ? {
+                              background: layout.accentColor,
+                              borderColor: layout.accentColor,
+                              color: accentInk,
+                            }
                           : undefined
                       }
                     >
@@ -411,44 +581,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         );
       }
-
-      case 'note':
-        return (
-          <div key={id} className="pd-card">
-            <div className="pd-row-between" style={{ marginBottom: 8 }}>
-              <span className="pd-section-title" style={{ marginBottom: 0 }}>Daily note</span>
-              <span className="pd-muted-xs">{entry.note.length}/2000</span>
-            </div>
-            <textarea
-              className="pd-textarea"
-              rows={4}
-              maxLength={2000}
-              placeholder="Write a quick reflection, highlight, or thought for today..."
-              value={entry.note}
-              onChange={(e) => onUpdateDay(dateKey, { ...entry, note: e.target.value })}
-            />
-            <div className="pd-chip-row" style={{ marginTop: 10 }}>
-              {QUICK_TAGS.map((tag) => {
-                const active = (entry.tags ?? []).includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    className={`pd-chip pd-chip-sm ${active ? 'is-active' : ''}`}
-                    style={
-                      active
-                        ? { background: theme.pale, color: layout.accentColor, borderColor: layout.accentColor }
-                        : undefined
-                    }
-                    onClick={() => toggleTag(tag)}
-                  >
-                    #{tag}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        );
     }
   };
 
@@ -458,7 +590,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
       <div className="pd-card pd-date-header">
         <div>
           <div className="pd-date-title-row">
-            <h2 className="pd-date-heading">{isToday ? 'Today' : formatDisplayDate(dateKey).split(',')[0]}</h2>
+            <h2 className="pd-date-heading">
+              {isToday ? 'Today' : formatDisplayDate(dateKey).split(',')[0]}
+            </h2>
+            {!isEntryEmpty(entry) && (
+              <span className="pd-autosave-dot" title="Autosaved on device">
+                Saved
+              </span>
+            )}
           </div>
           <div className="pd-date-sub">{formatDisplayDate(dateKey)}</div>
         </div>
@@ -495,39 +634,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
       {/* Dynamic Ordered Sections */}
       {layout.todayOrder.map((id) => renderSection(id))}
 
-      {/* Footer Clear Action */}
+      {/* Clear Day (Undo toast replaces confirmation dialog per pixel-diary-design.md §6) */}
       {!isEntryEmpty(entry) && (
         <div className="pd-footer-actions">
-          {!confirmClear ? (
-            <button
-              type="button"
-              className="pd-ghost-danger"
-              onClick={() => setConfirmClear(true)}
-            >
-              <Trash2 size={15} /> Clear day
-            </button>
-          ) : (
-            <div className="pd-confirm-row">
-              <span className="pd-muted-xs">Remove all data for this day?</span>
-              <button
-                type="button"
-                className="pd-btn-sm pd-btn-danger"
-                onClick={() => {
-                  onClearDay(dateKey);
-                  setConfirmClear(false);
-                }}
-              >
-                Confirm
-              </button>
-              <button
-                type="button"
-                className="pd-btn-sm"
-                onClick={() => setConfirmClear(false)}
-              >
-                <RotateCcw size={13} /> Cancel
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            className="pd-ghost-danger"
+            onClick={() => onClearDay(dateKey)}
+          >
+            <Trash2 size={15} /> Clear day (undoable)
+          </button>
         </div>
       )}
     </div>
