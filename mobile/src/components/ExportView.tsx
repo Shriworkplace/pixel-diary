@@ -7,6 +7,7 @@ import {
   Printer,
   Share2,
   ShieldAlert,
+  Smartphone,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -21,6 +22,9 @@ interface ExportViewProps {
   journal: JournalData;
   layout: LayoutConfig;
   theme: ThemeTokens;
+  isNative?: boolean;
+  canInstallPwa?: boolean;
+  onInstallPwa?: () => void;
   onExportJson: () => void;
   onImportJson: (text: string) => void;
   onShowToast: (msg: string) => void;
@@ -46,6 +50,9 @@ export const ExportView: React.FC<ExportViewProps> = ({
   journal,
   layout,
   theme,
+  isNative = false,
+  canInstallPwa = false,
+  onInstallPwa,
   onExportJson,
   onImportJson,
   onShowToast,
@@ -431,6 +438,51 @@ export const ExportView: React.FC<ExportViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Get the Mobile App (shown on web only, hidden inside native APK) */}
+      {!isNative && (
+        <div className="pd-card">
+          <div className="pd-section-title" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+            <Smartphone size={17} color={layout.accentColor} />
+            <span>Download the App</span>
+          </div>
+          <div className="pd-muted-xs" style={{ marginBottom: 12 }}>
+            Use Pixel Diary offline on your home screen, or install the Android APK for live home-screen widgets.
+          </div>
+          <div className="pd-actions-grid">
+            <a
+              href="./download/PixelDiary.apk"
+              download="PixelDiary.apk"
+              className="pd-action-btn"
+              style={{
+                textDecoration: 'none',
+                background: theme.pale,
+                color: layout.accentColor,
+                borderColor: layout.accentColor,
+              }}
+            >
+              <Download size={16} />
+              <span>Android APK</span>
+            </a>
+            <button
+              type="button"
+              className="pd-action-btn"
+              onClick={onInstallPwa}
+            >
+              <Smartphone size={16} />
+              <span>{canInstallPwa ? 'Install Web App' : 'Add to Home'}</span>
+            </button>
+          </div>
+          <div className="pd-inline-warn" style={{ color: theme.muted }}>
+            <a
+              href="./download/"
+              style={{ color: layout.accentColor, fontWeight: 700, textDecoration: 'none' }}
+            >
+              Open Android download &amp; install guide →
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* JSON Backup & Restore */}
       <div className="pd-card">

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   CalendarDays,
   CheckCircle2,
-  FileDown,
+  Download,
   Flame,
   LayoutGrid,
   NotebookPen,
@@ -10,7 +10,7 @@ import {
   Trophy,
   Undo2,
 } from 'lucide-react';
-import { registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -127,12 +127,17 @@ function loadLayout(): LayoutConfig {
   return { ...DEFAULT_LAYOUT };
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 const NAV_ITEMS: { id: TabId; label: string; Icon: typeof CalendarDays; mobileVisible: boolean }[] = [
   { id: 'today', label: 'Today', Icon: CheckCircle2, mobileVisible: true },
   { id: 'year', label: 'Year', Icon: LayoutGrid, mobileVisible: true },
   { id: 'notes', label: 'Notes', Icon: NotebookPen, mobileVisible: true },
   { id: 'awards', label: 'Awards', Icon: Trophy, mobileVisible: true },
-  { id: 'export', label: 'Export', Icon: FileDown, mobileVisible: false },
+  { id: 'export', label: 'Download', Icon: Download, mobileVisible: false },
   { id: 'customize', label: 'Settings', Icon: SlidersHorizontal, mobileVisible: true },
 ];
 
@@ -143,7 +148,41 @@ export const App: React.FC = () => {
   const [dateKey, setDateKey] = useState<string>(() => toDateKey(new Date()));
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const isNative = Capacitor.isNativePlatform();
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        showToast('App installed!');
+        setInstallPrompt(null);
+      }
+      return;
+    }
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    showToast(
+      isIos
+        ? 'Tap Share → Add to Home Screen to install'
+        : 'Open browser menu → Install app / Add to Home Screen'
+    );
+  };
 
   const activeJournal = personalJournal;
   const theme = THEMES[layout.theme] ?? THEMES.warm;
@@ -483,12 +522,13 @@ export const App: React.FC = () => {
           <div className="pd-topbar-actions">
             <button
               type="button"
-              className="pd-icon-btn pd-topbar-export"
+              className="pd-pill-btn pd-topbar-download"
               onClick={() => setTab('export')}
-              aria-label="Export PDF or backup"
-              title="Export PDF & Backup"
+              aria-label="Download PDF, backup, or app"
+              title="Download PDF, Backup & App"
             >
-              <FileDown size={17} />
+              <Download size={14} />
+              <span>Download</span>
             </button>
             <button
               type="button"
@@ -541,6 +581,7 @@ export const App: React.FC = () => {
                   setDateKey(k);
                   setTab('today');
                 }}
+                onOpenDownload={() => setTab('export')}
                 journal={activeJournal}
                 layout={layout}
                 theme={theme}
@@ -587,6 +628,9 @@ export const App: React.FC = () => {
                 journal={activeJournal}
                 layout={layout}
                 theme={theme}
+                isNative={isNative}
+                canInstallPwa={Boolean(installPrompt)}
+                onInstallPwa={handleInstallPwa}
                 onExportJson={handleExportJson}
                 onImportJson={handleImportJson}
                 onShowToast={(msg) => showToast(msg)}

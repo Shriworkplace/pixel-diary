@@ -259,7 +259,7 @@ textarea:focus-visible {
   }
 
   .pd-topbar-logo,
-  .pd-topbar-export,
+  .pd-topbar-download,
   .pd-bottom-nav {
     display: none;
   }

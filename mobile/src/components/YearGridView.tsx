@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Edit3, FileText, Lock } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Edit3, FileText, Lock } from 'lucide-react';
 import { JournalData, LayoutConfig, Metric, MONTHS, MOOD_SYMBOLS, MOODS } from '../types';
 import {
   canLogDate,
@@ -24,6 +24,7 @@ interface YearGridViewProps {
   selectedDateKey: string;
   onSelectDay: (key: string) => void;
   onEditDay: (key: string) => void;
+  onOpenDownload?: () => void;
   journal: JournalData;
   layout: LayoutConfig;
   theme: ThemeTokens;
@@ -43,6 +44,7 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
   selectedDateKey,
   onSelectDay,
   onEditDay,
+  onOpenDownload,
   journal,
   layout,
   theme,
@@ -140,9 +142,27 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
               <ChevronRight size={18} />
             </button>
           </div>
-          <span className="pd-muted-xs pd-tabular">
-            {stats.loggedDays}/{stats.totalDays} logged
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span className="pd-muted-xs pd-tabular">
+              {stats.loggedDays}/{stats.totalDays} logged
+            </span>
+            {onOpenDownload && (
+              <button
+                type="button"
+                className="pd-btn-sm"
+                style={{
+                  background: theme.pale,
+                  color: layout.accentColor,
+                  borderColor: 'transparent',
+                }}
+                onClick={onOpenDownload}
+                aria-label="Download Year in Pixels PDF"
+              >
+                <Download size={13} />
+                <span>PDF</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="pd-metric-tabs" role="tablist" aria-label="Grid metric layer">
