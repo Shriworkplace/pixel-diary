@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Palette, Sparkles, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Palette, Plus, Sparkles, User, X } from 'lucide-react';
 import {
+  getMoodSymbol,
+  MAX_MOODS,
+  MIN_MOODS,
   MOOD_COLOR_CHOICES,
-  MOOD_SYMBOLS,
   MOODS,
   ThemeId,
 } from '../types';
@@ -12,13 +14,15 @@ import { MoodFace } from './MoodFace';
 
 interface OnboardingFlowProps {
   initialName: string;
-  initialPalette: [string, string, string, string, string];
+  initialPalette: string[];
+  initialMoodLabels: string[];
   initialTheme: ThemeId;
   accentColor: string;
   theme: ThemeTokens;
   onComplete: (result: {
     userName: string;
-    palette: [string, string, string, string, string];
+    palette: string[];
+    moodLabels: string[];
     theme: ThemeId;
   }) => void;
   onSkip: () => void;
@@ -35,6 +39,7 @@ const MOOD_HINTS = [
 export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   initialName,
   initialPalette,
+  initialMoodLabels,
   initialTheme,
   accentColor,
   theme,
@@ -43,27 +48,44 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 }) => {
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [userName, setUserName] = useState(initialName);
-  const [palette, setPalette] = useState<[string, string, string, string, string]>([
-    ...initialPalette,
-  ]);
+  const [palette, setPalette] = useState<string[]>([...initialPalette]);
+  const [moodLabels, setMoodLabels] = useState<string[]>([...initialMoodLabels]);
   const [selectedMood, setSelectedMood] = useState<number>(0);
   const [pickedTheme, setPickedTheme] = useState<ThemeId>(initialTheme);
 
   const previewTheme = THEMES[pickedTheme] ?? theme;
   const accentInk = getReadableInk(accentColor);
+  const safeSelected = Math.min(selectedMood, Math.max(0, palette.length - 1));
 
   const assignColor = (hex: string) => {
     setPalette((prev) => {
-      const next = [...prev] as [string, string, string, string, string];
-      next[selectedMood] = hex;
+      const next = [...prev];
+      next[safeSelected] = hex;
       return next;
     });
+  };
+
+  const addMoodKey = () => {
+    if (palette.length >= MAX_MOODS) return;
+    const nextColor = MOOD_COLOR_CHOICES[palette.length % MOOD_COLOR_CHOICES.length];
+    const nextIdx = palette.length;
+    setPalette((prev) => [...prev, nextColor]);
+    setMoodLabels((prev) => [...prev, `Key ${nextIdx + 1}`]);
+    setSelectedMood(nextIdx);
+  };
+
+  const removeMoodKey = (idx: number) => {
+    if (palette.length <= MIN_MOODS) return;
+    setPalette((prev) => prev.filter((_, i) => i !== idx));
+    setMoodLabels((prev) => prev.filter((_, i) => i !== idx));
+    setSelectedMood((cur) => Math.max(0, cur >= idx ? cur - 1 : cur));
   };
 
   const finish = () => {
     onComplete({
       userName: userName.trim(),
       palette,
+      moodLabels: moodLabels.map((l, i) => l.trim() || `Key ${i + 1}`),
       theme: pickedTheme,
     });
   };
@@ -152,7 +174,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           </div>
         )}
 
-        {/* Step 2: Assign Mood Colors */}
+        {/* Step 2: Assign Mood Keys & Colors (+ Add Key button!) */}
         {step === 1 && (
           <div className="pd-onboard-step">
             <div
@@ -162,19 +184,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               <Palette size={26} />
             </div>
             <h1 className="pd-onboard-title">
-              {userName.trim() ? `Pick your colors, ${userName.trim()}` : 'Pick your mood colors'}
+              {userName.trim() ? `Pick your keys, ${userName.trim()}` : 'Pick your mood keys'}
             </h1>
             <p className="pd-onboard-sub" style={{ color: previewTheme.muted }}>
-              Tap a mood below, then choose the color you want to assign to it.
+              Tap a key to rename it or assign a color. Add as many keys as you need.
             </p>
 
-            {/* Quick mood selector strip */}
-            <div className="pd-onboard-moods" role="radiogroup" aria-label="Choose mood to color">
-              {MOODS.map((label, idx) => {
-                const active = selectedMood === idx;
+            {/* Key strip + Add key button */}
+            <div className="pd-onboard-moods" role="radiogroup" aria-label="Choose key to edit">
+              {moodLabels.map((label, idx) => {
+                const active = safeSelected === idx;
                 return (
                   <button
-                    key={label}
+                    key={idx}
                     type="button"
                     role="radio"
                     aria-checked={active}
@@ -185,16 +207,41 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     }}
                     onClick={() => setSelectedMood(idx)}
                   >
-                    <MoodFace mood={idx} color={palette[idx]} size={38} />
-                    <span style={{ fontSize: 11.5, fontWeight: 700, color: previewTheme.ink }}>
+                    <MoodFace mood={idx} color={palette[idx]} size={36} />
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: previewTheme.ink,
+                        maxWidth: '100%',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
                       {label}
-                    </span>
-                    <span style={{ fontSize: 10, color: previewTheme.muted }}>
-                      {MOOD_SYMBOLS[idx]}
                     </span>
                   </button>
                 );
               })}
+              {palette.length < MAX_MOODS && (
+                <button
+                  type="button"
+                  className="pd-onboard-mood-btn"
+                  style={{
+                    background: 'transparent',
+                    borderColor: accentColor,
+                    borderStyle: 'dashed',
+                    color: accentColor,
+                    justifyContent: 'center',
+                  }}
+                  onClick={addMoodKey}
+                  aria-label="Add key"
+                >
+                  <Plus size={20} />
+                  <span style={{ fontSize: 11, fontWeight: 700 }}>Add key</span>
+                </button>
+              )}
             </div>
 
             {/* Active assignment card */}
@@ -202,23 +249,50 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               className="pd-onboard-assign-box"
               style={{ background: previewTheme.cardAlt, borderColor: previewTheme.line }}
             >
+              <div className="pd-habit-setting-row" style={{ marginBottom: 8 }}>
+                <input
+                  type="text"
+                  className="pd-input"
+                  style={{
+                    padding: '7px 10px',
+                    fontSize: 13.5,
+                    background: previewTheme.card,
+                    borderColor: previewTheme.line,
+                    color: previewTheme.ink,
+                  }}
+                  maxLength={20}
+                  value={moodLabels[safeSelected] ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setMoodLabels((prev) => prev.map((l, i) => (i === safeSelected ? val : l)));
+                  }}
+                  aria-label="Selected key name"
+                />
+                {palette.length > MIN_MOODS && (
+                  <button
+                    type="button"
+                    className="pd-icon-btn-sm"
+                    onClick={() => removeMoodKey(safeSelected)}
+                    aria-label="Remove key"
+                    title="Remove key"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+
               <div className="pd-row-between" style={{ marginBottom: 10 }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>
-                    Assign color for “{MOODS[selectedMood]}”
-                  </div>
-                  <div style={{ fontSize: 12, color: previewTheme.muted }}>
-                    {MOOD_HINTS[selectedMood]}
-                  </div>
-                </div>
+                <span style={{ fontSize: 12, color: previewTheme.muted }}>
+                  {MOOD_HINTS[safeSelected] ?? 'Custom pixel key'}
+                </span>
                 <label className="pd-custom-color-chip" title="Pick any custom color">
                   <input
                     type="color"
-                    value={palette[selectedMood]}
+                    value={palette[safeSelected]}
                     onChange={(e) => assignColor(e.target.value)}
-                    style={{ width: 28, height: 28, border: 'none', background: 'none', padding: 0, cursor: 'pointer' }}
+                    style={{ width: 26, height: 26, border: 'none', background: 'none', padding: 0, cursor: 'pointer' }}
                   />
-                  <span style={{ fontSize: 11, fontWeight: 700, color: previewTheme.muted }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: previewTheme.muted }}>
                     Custom
                   </span>
                 </label>
@@ -226,7 +300,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
               <div className="pd-onboard-swatches">
                 {MOOD_COLOR_CHOICES.map((hex) => {
-                  const chosen = palette[selectedMood].toLowerCase() === hex.toLowerCase();
+                  const chosen = palette[safeSelected].toLowerCase() === hex.toLowerCase();
                   return (
                     <button
                       key={hex}
@@ -237,7 +311,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         borderColor: chosen ? previewTheme.ink : 'rgba(0,0,0,0.12)',
                       }}
                       onClick={() => assignColor(hex)}
-                      aria-label={`Assign ${hex} to ${MOODS[selectedMood]}`}
+                      aria-label={`Assign ${hex} to ${moodLabels[safeSelected]}`}
                     >
                       {chosen && <Check size={16} color={getReadableInk(hex)} strokeWidth={3} />}
                     </button>
@@ -248,7 +322,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
             {/* Preset shortcut */}
             <div className="pd-row-between" style={{ marginTop: 10, flexWrap: 'wrap', gap: 8 }}>
-              <span style={{ fontSize: 12, color: previewTheme.muted }}>Or start with a set:</span>
+              <span style={{ fontSize: 12, color: previewTheme.muted }}>Reset preset:</span>
               <div style={{ display: 'flex', gap: 6 }}>
                 {PALETTE_PRESETS.map((p) => (
                   <button
@@ -260,7 +334,11 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       borderColor: previewTheme.line,
                       color: previewTheme.ink,
                     }}
-                    onClick={() => setPalette([...p.colors])}
+                    onClick={() => {
+                      setPalette([...p.colors]);
+                      setMoodLabels([...MOODS]);
+                      setSelectedMood(0);
+                    }}
                   >
                     {p.name}
                   </button>
@@ -275,7 +353,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           <div className="pd-onboard-step">
             <h1 className="pd-onboard-title">Choose your look</h1>
             <p className="pd-onboard-sub" style={{ color: previewTheme.muted }}>
-              You can change your name, mood colors, or theme anytime in Settings.
+              You can add more keys, change colors, or switch themes anytime in Settings.
             </p>
 
             <div className="pd-theme-grid">
@@ -302,21 +380,20 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               })}
             </div>
 
-            {/* Summary Preview */}
             <div
               className="pd-onboard-summary"
               style={{ background: previewTheme.cardAlt, borderColor: previewTheme.line }}
             >
               <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 10 }}>
-                {userName.trim() ? `${userName.trim()}’s Mood Palette` : 'Your Mood Palette'}
+                {userName.trim() ? `${userName.trim()}’s Pixel Keys` : 'Your Pixel Keys'}
               </div>
-              <div className="pd-onboard-preview-row">
-                {MOODS.map((label, idx) => (
-                  <div key={label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+              <div className="pd-onboard-preview-row" style={{ flexWrap: 'wrap' }}>
+                {moodLabels.map((label, idx) => (
+                  <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                     <span
                       style={{
-                        width: 34,
-                        height: 34,
+                        width: 32,
+                        height: 32,
                         borderRadius: 10,
                         background: palette[idx],
                         color: getReadableInk(palette[idx]),
@@ -324,10 +401,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontWeight: 700,
-                        fontSize: 14,
+                        fontSize: 13,
                       }}
                     >
-                      {MOOD_SYMBOLS[idx]}
+                      {getMoodSymbol(idx)}
                     </span>
                     <span style={{ fontSize: 11, color: previewTheme.muted }}>{label}</span>
                   </div>

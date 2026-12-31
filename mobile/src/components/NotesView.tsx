@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Calendar, Edit3, Pin, Plus, Search, Tag, Trash2, X } from 'lucide-react';
-import { JournalData, LayoutConfig, MOOD_SYMBOLS, MOODS, StandaloneNote } from '../types';
+import { getMoodLabels, getMoodSymbol, JournalData, LayoutConfig, StandaloneNote } from '../types';
 import { formatShortDate } from '../utils';
 import { getReadableInk, ThemeTokens } from '../themes';
 import { MoodFace } from './MoodFace';
@@ -35,6 +35,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const [editing, setEditing] = useState<StandaloneNote | null>(null);
   const [tagInput, setTagInput] = useState('');
   const accentInk = getReadableInk(layout.accentColor);
+  const moodLabels = getMoodLabels(journal);
 
   const q = query.trim().toLowerCase();
 
@@ -59,7 +60,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       .sort(([a], [b]) => b.localeCompare(a));
     if (!q) return entries;
     return entries.filter(([dateKey, e]) => {
-      const moodName = e.mood !== null ? MOODS[e.mood].toLowerCase() : '';
+      const moodName = e.mood !== null ? (moodLabels[e.mood] ?? '').toLowerCase() : '';
       return (
         dateKey.includes(q) ||
         e.note.toLowerCase().includes(q) ||
@@ -341,13 +342,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
               >
                 <div className="pd-row-between" style={{ marginBottom: 6 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {entry.mood !== null && (
-                      <MoodFace mood={entry.mood} color={journal.palette[entry.mood]} size={26} />
+                    {entry.mood !== null && moodLabels[entry.mood] && (
+                      <MoodFace mood={entry.mood} color={journal.palette[entry.mood] ?? theme.blank} size={26} />
                     )}
                     <span className="pd-note-title">{formatShortDate(dateKey)}</span>
-                    {entry.mood !== null && layout.showSymbols && (
+                    {entry.mood !== null && moodLabels[entry.mood] && layout.showSymbols && (
                       <span className="pd-muted-xs">
-                        {MOOD_SYMBOLS[entry.mood]} {MOODS[entry.mood]}
+                        {getMoodSymbol(entry.mood)} {moodLabels[entry.mood]}
                       </span>
                     )}
                   </div>

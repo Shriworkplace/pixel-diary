@@ -1,7 +1,23 @@
 export type Metric = 'mood' | 'sleep' | 'energy' | 'productivity' | 'habits';
 
 export const MOODS = ['Great', 'Good', 'Okay', 'Bad', 'Awful'] as const;
-export const MOOD_SYMBOLS = ['*', '+', '=', '−', '×'] as const;
+export const MOOD_SYMBOLS = [
+  '*', '+', '=', '−', '×',
+  '◆', '▲', '●', '■', '✦',
+  '◇', '△', '○', '□', '✧', '•',
+] as const;
+export const MIN_MOODS = 2;
+export const MAX_MOODS = 16;
+export const MOOD_KEY_SUGGESTIONS: string[] = [
+  'Happy',
+  'Energetic',
+  'Calm',
+  'Tired',
+  'Anxious',
+  'Motivated',
+  'Angry',
+  'Grateful',
+];
 export const MONTHS = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -247,12 +263,27 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
 
 export interface JournalData {
   version: number;
-  palette: [string, string, string, string, string];
+  palette: string[]; // 2..16 mood/pixel key colors
+  moodLabels?: string[]; // 2..16 matching mood/pixel key names
   labels: string[]; // 1..99 customizable daily habits
   days: Record<string, DayEntry>; // key: YYYY-MM-DD
   standaloneNotes: StandaloneNote[];
   streakRewards?: StreakReward[];
   customTrackers?: CustomTracker[];
+}
+
+export function getMoodLabels(journal: Pick<JournalData, 'moodLabels' | 'palette'>): string[] {
+  const count = Math.max(MIN_MOODS, journal.palette.length);
+  if (Array.isArray(journal.moodLabels) && journal.moodLabels.length === count) {
+    return journal.moodLabels;
+  }
+  return Array.from({ length: count }, (_, i) =>
+    i < MOODS.length ? MOODS[i] : journal.moodLabels?.[i] || `Key ${i + 1}`
+  );
+}
+
+export function getMoodSymbol(idx: number): string {
+  return MOOD_SYMBOLS[idx % MOOD_SYMBOLS.length] ?? '•';
 }
 
 export const SECTION_META: Record<TodaySectionId, { label: string; description: string }> = {

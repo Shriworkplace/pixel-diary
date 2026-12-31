@@ -22,15 +22,18 @@ import {
   CellDensity,
   CellShape,
   DEFAULT_LAYOUT,
+  getMoodLabels,
+  getMoodSymbol,
   GridStyle,
   HABIT_SUGGESTIONS,
   JournalData,
   LayoutConfig,
   MAX_HABITS,
+  MAX_MOODS,
   MIN_HABITS,
+  MIN_MOODS,
   MOOD_COLOR_CHOICES,
-  MOOD_SYMBOLS,
-  MOODS,
+  MOOD_KEY_SUGGESTIONS,
   SECTION_META,
   ThemeId,
   TodaySectionId,
@@ -43,6 +46,9 @@ interface CustomizeViewProps {
   onChangeLayout: (next: LayoutConfig) => void;
   journal: JournalData;
   onUpdatePalette: (idx: number, hex: string) => void;
+  onUpdateMoodLabel: (idx: number, label: string) => void;
+  onAddMoodKey: (label: string, color?: string) => void;
+  onRemoveMoodKey: (idx: number) => void;
   onApplyPalettePreset: (colors: [string, string, string, string, string]) => void;
   onUpdateHabitLabel: (idx: number, label: string) => void;
   onAddHabit: (name: string) => void;
@@ -62,6 +68,9 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
   onChangeLayout,
   journal,
   onUpdatePalette,
+  onUpdateMoodLabel,
+  onAddMoodKey,
+  onRemoveMoodKey,
   onApplyPalettePreset,
   onUpdateHabitLabel,
   onAddHabit,
@@ -79,7 +88,16 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [editingMood, setEditingMood] = useState<number | null>(null);
   const [newHabitName, setNewHabitName] = useState('');
+  const [newKeyName, setNewKeyName] = useState('');
   const accentInk = getReadableInk(layout.accentColor);
+  const moodLabels = getMoodLabels(journal);
+
+  const handleQuickAddKey = () => {
+    if (journal.palette.length >= MAX_MOODS) return;
+    const clean = newKeyName.trim() || `Key ${journal.palette.length + 1}`;
+    onAddMoodKey(clean.slice(0, 20));
+    setNewKeyName('');
+  };
 
   const handleQuickAddHabit = () => {
     if (journal.labels.length >= MAX_HABITS) return;
@@ -130,11 +148,11 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
         </button>
       </div>
 
-      {/* 2. Mood Colors (simple, visual, one-tap assignment) */}
+      {/* 2. Mood Keys (add, rename, recolor, or remove keys) */}
       <div className="pd-card">
         <div className="pd-row-between" style={{ marginBottom: 4 }}>
           <span className="pd-section-title" style={{ marginBottom: 0 }}>
-            Your Mood Colors
+            Your Mood Keys ({moodLabels.length}/{MAX_MOODS})
           </span>
           <div style={{ display: 'flex', gap: 6 }}>
             {PALETTE_PRESETS.map((p) => (
@@ -150,16 +168,16 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
           </div>
         </div>
         <div className="pd-muted-xs" style={{ marginBottom: 12 }}>
-          Tap any mood to pick a color for it.
+          Tap any key to change its name or color, or add new keys below.
         </div>
 
         <div className="pd-mood-color-list">
-          {MOODS.map((label, idx) => {
-            const hex = journal.palette[idx];
+          {moodLabels.map((label, idx) => {
+            const hex = journal.palette[idx] ?? '#7FA7A0';
             const isOpen = editingMood === idx;
             return (
               <div
-                key={label}
+                key={idx}
                 className="pd-mood-color-row-wrap"
                 style={{ background: theme.cardAlt, borderColor: isOpen ? layout.accentColor : 'transparent' }}
               >
@@ -174,7 +192,7 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
                     <div style={{ fontWeight: 700, fontSize: 14 }}>
                       {label}{' '}
                       <span className="pd-muted-xs" style={{ fontWeight: 400 }}>
-                        ({MOOD_SYMBOLS[idx]})
+                        ({getMoodSymbol(idx)})
                       </span>
                     </div>
                   </div>
@@ -196,6 +214,31 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
 
                 {isOpen && (
                   <div className="pd-mood-color-drawer">
+                    <div className="pd-habit-setting-row" style={{ marginBottom: 10 }}>
+                      <input
+                        type="text"
+                        className="pd-input"
+                        style={{ padding: '7px 10px', fontSize: 13.5 }}
+                        maxLength={20}
+                        value={label}
+                        onChange={(e) => onUpdateMoodLabel(idx, e.target.value)}
+                        aria-label={`Key ${idx + 1} name`}
+                      />
+                      <button
+                        type="button"
+                        className="pd-icon-btn"
+                        disabled={moodLabels.length <= MIN_MOODS}
+                        onClick={() => {
+                          onRemoveMoodKey(idx);
+                          setEditingMood(null);
+                        }}
+                        aria-label={`Remove ${label}`}
+                        title={moodLabels.length <= MIN_MOODS ? 'Keep at least 2 keys' : 'Remove key'}
+                        style={{ flexShrink: 0, opacity: moodLabels.length <= MIN_MOODS ? 0.35 : 1 }}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
                     <div className="pd-onboard-swatches">
                       {MOOD_COLOR_CHOICES.map((c) => {
                         const active = hex.toLowerCase() === c.toLowerCase();
@@ -232,6 +275,54 @@ export const CustomizeView: React.FC<CustomizeViewProps> = ({
             );
           })}
         </div>
+
+        {/* Add Key button + quick suggestions */}
+        {moodLabels.length < MAX_MOODS && (
+          <>
+            <div className="pd-habit-add-row" style={{ marginTop: 12 }}>
+              <input
+                type="text"
+                className="pd-input"
+                maxLength={20}
+                placeholder="New key name (e.g. Energetic, Calm)…"
+                value={newKeyName}
+                onChange={(e) => setNewKeyName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleQuickAddKey();
+                  }
+                }}
+                aria-label="New mood key name"
+              />
+              <button
+                type="button"
+                className="pd-primary-pill"
+                style={{ background: layout.accentColor, color: accentInk, flexShrink: 0, minHeight: 42 }}
+                onClick={handleQuickAddKey}
+              >
+                <Plus size={16} />
+                <span>Add key</span>
+              </button>
+            </div>
+            <div className="pd-chip-row" style={{ marginTop: 8 }}>
+              {MOOD_KEY_SUGGESTIONS.filter(
+                (s) => !moodLabels.some((l) => l.trim().toLowerCase() === s.toLowerCase())
+              )
+                .slice(0, 5)
+                .map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="pd-chip pd-chip-sm"
+                    onClick={() => onAddMoodKey(s)}
+                  >
+                    + {s}
+                  </button>
+                ))}
+            </div>
+          </>
+        )}
       </div>
 
       {/* 3. Theme & Look */}

@@ -20,9 +20,14 @@ import {
   DEFAULT_LAYOUT,
   DEFAULT_PALETTE,
   DayEntry,
+  getMoodLabels,
   JournalData,
   LayoutConfig,
   MAX_HABITS,
+  MAX_MOODS,
+  MIN_MOODS,
+  MOOD_COLOR_CHOICES,
+  MOODS,
   StandaloneNote,
   StreakReward,
   TabId,
@@ -67,6 +72,7 @@ function emptyJournal(): JournalData {
   return {
     version: 1,
     palette: [...DEFAULT_PALETTE],
+    moodLabels: [...MOODS],
     labels: [...DEFAULT_HABITS],
     days: {},
     standaloneNotes: [],
@@ -80,9 +86,14 @@ function loadJournal(): JournalData {
     const raw = localStorage.getItem(JOURNAL_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<JournalData>;
+      const palette =
+        Array.isArray(parsed.palette) && parsed.palette.length >= MIN_MOODS
+          ? parsed.palette.slice(0, MAX_MOODS)
+          : [...DEFAULT_PALETTE];
       return {
         version: 1,
-        palette: parsed.palette ?? [...DEFAULT_PALETTE],
+        palette,
+        moodLabels: getMoodLabels({ palette, moodLabels: parsed.moodLabels }),
         labels:
           Array.isArray(parsed.labels) && parsed.labels.length > 0
             ? parsed.labels.slice(0, MAX_HABITS)
@@ -482,14 +493,21 @@ export const App: React.FC = () => {
         showToast('Invalid journal JSON file');
         return;
       }
-      if (parsed.palette && (!Array.isArray(parsed.palette) || parsed.palette.length !== 5)) {
+      if (
+        parsed.palette &&
+        (!Array.isArray(parsed.palette) ||
+          parsed.palette.length < MIN_MOODS ||
+          parsed.palette.length > MAX_MOODS)
+      ) {
         showToast('Invalid palette format in backup');
         return;
       }
       const previous = activeJournal;
+      const palette = parsed.palette ?? [...DEFAULT_PALETTE];
       setPersonalJournal({
         version: 1,
-        palette: parsed.palette ?? [...DEFAULT_PALETTE],
+        palette,
+        moodLabels: getMoodLabels({ palette, moodLabels: parsed.moodLabels }),
         labels:
           Array.isArray(parsed.labels) && parsed.labels.length > 0
             ? parsed.labels.slice(0, MAX_HABITS)
@@ -518,11 +536,12 @@ export const App: React.FC = () => {
         <OnboardingFlow
           initialName={layout.userName}
           initialPalette={activeJournal.palette}
+          initialMoodLabels={getMoodLabels(activeJournal)}
           initialTheme={layout.theme}
           accentColor={layout.accentColor}
           theme={theme}
-          onComplete={({ userName, palette, theme: pickedTheme }) => {
-            setPersonalJournal((prev) => ({ ...prev, palette }));
+          onComplete={({ userName, palette, moodLabels, theme: pickedTheme }) => {
+            setPersonalJournal((prev) => ({ ...prev, palette, moodLabels }));
             setLayout((prev) => ({
               ...prev,
               userName,
@@ -658,10 +677,29 @@ export const App: React.FC = () => {
                   setDateKey(k);
                   setTab('today');
                 }}
+                onBackToToday={() => setTab('today')}
                 onOpenDownload={() => setTab('export')}
                 onOpenNewTracker={() => {
                   setEditingTracker(null);
                   setTrackerModalOpen(true);
+                }}
+                onEditTracker={(trk) => {
+                  setEditingTracker(trk);
+                  setTrackerModalOpen(true);
+                }}
+                onAddMoodKey={(label, color) => {
+                  mutateJournal((prev) => {
+                    if (prev.palette.length >= MAX_MOODS) return prev;
+                    const labels = [...getMoodLabels(prev)];
+                    const nextColor =
+                      color ?? MOOD_COLOR_CHOICES[prev.palette.length % MOOD_COLOR_CHOICES.length];
+                    return {
+                      ...prev,
+                      palette: [...prev.palette, nextColor],
+                      moodLabels: [...labels, label.trim() || `Key ${prev.palette.length + 1}`],
+                    };
+                  });
+                  showToast(`Added “${label}” key`);
                 }}
                 journal={activeJournal}
                 layout={layout}
@@ -727,13 +765,53 @@ export const App: React.FC = () => {
                 journal={activeJournal}
                 onUpdatePalette={(idx, hex) =>
                   mutateJournal((prev) => {
-                    const next = [...prev.palette] as [string, string, string, string, string];
+                    const next = [...prev.palette];
                     next[idx] = hex;
                     return { ...prev, palette: next };
                   })
                 }
+                onUpdateMoodLabel={(idx, label) =>
+                  mutateJournal((prev) => {
+                    const labels = [...getMoodLabels(prev)];
+                    labels[idx] = label;
+                    return { ...prev, moodLabels: labels };
+                  })
+                }
+                onAddMoodKey={(label, color) =>
+                  mutateJournal((prev) => {
+                    if (prev.palette.length >= MAX_MOODS) return prev;
+                    const labels = [...getMoodLabels(prev)];
+                    const nextColor =
+                      color ?? MOOD_COLOR_CHOICES[prev.palette.length % MOOD_COLOR_CHOICES.length];
+                    return {
+                      ...prev,
+                      palette: [...prev.palette, nextColor],
+                      moodLabels: [...labels, label.trim() || `Key ${prev.palette.length + 1}`],
+                    };
+                  })
+                }
+                onRemoveMoodKey={(idx) =>
+                  mutateJournal((prev) => {
+                    if (prev.palette.length <= MIN_MOODS) return prev;
+                    const nextPalette = prev.palette.filter((_, i) => i !== idx);
+                    const nextLabels = getMoodLabels(prev).filter((_, i) => i !== idx);
+                    const nextDays: Record<string, DayEntry> = {};
+                    for (const [k, e] of Object.entries(prev.days)) {
+                      let nextMood = e.mood;
+                      if (nextMood === idx) nextMood = null;
+                      else if (nextMood !== null && nextMood > idx) nextMood = nextMood - 1;
+                      const updated = { ...e, mood: nextMood };
+                      if (!isEntryEmpty(updated)) nextDays[k] = updated;
+                    }
+                    return { ...prev, palette: nextPalette, moodLabels: nextLabels, days: nextDays };
+                  })
+                }
                 onApplyPalettePreset={(colors) => {
-                  mutateJournal((prev) => ({ ...prev, palette: [...colors] }));
+                  mutateJournal((prev) => ({
+                    ...prev,
+                    palette: [...colors],
+                    moodLabels: [...MOODS],
+                  }));
                   showToast('Mood colors updated');
                 }}
                 onUpdateHabitLabel={(idx, label) =>

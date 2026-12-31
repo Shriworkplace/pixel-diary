@@ -1,14 +1,36 @@
 import React from 'react';
+import { getMoodSymbol } from '../types';
 import { getReadableInk } from '../themes';
 
 interface MoodFaceProps {
-  mood: number; // 0 (Great) .. 4 (Awful)
+  mood: number; // 0..4 classic faces, 5+ custom symbol badge
   color: string;
   size?: number;
 }
 
 export const MoodFace: React.FC<MoodFaceProps> = ({ mood, color, size = 38 }) => {
   const ink = getReadableInk(color);
+
+  if (mood >= 5) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <circle cx="20" cy="20" r="18" fill={color} />
+        <circle cx="20" cy="20" r="17.2" stroke={ink} strokeOpacity="0.16" strokeWidth="1.2" />
+        <text
+          x="20"
+          y="25.5"
+          textAnchor="middle"
+          fill={ink}
+          fontSize="16"
+          fontWeight="700"
+          fontFamily="inherit"
+        >
+          {getMoodSymbol(mood)}
+        </text>
+      </svg>
+    );
+  }
+
   return (
     <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
       <circle cx="20" cy="20" r="18" fill={color} />

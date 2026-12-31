@@ -203,7 +203,7 @@ export function getCurrentWeekDays(journal: JournalData): WeekDayStatus[] {
     const completed = Boolean(entry && !isEntryEmpty(entry));
     const color =
       completed && entry?.mood !== null && entry?.mood !== undefined
-        ? journal.palette[entry.mood]
+        ? journal.palette[entry.mood] ?? journal.palette[0]
         : null;
     result.push({
       label: labels[i],

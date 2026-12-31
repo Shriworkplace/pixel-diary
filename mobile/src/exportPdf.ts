@@ -1,4 +1,4 @@
-import { JournalData, MOODS } from './types';
+import { getMoodLabels, JournalData } from './types';
 import { computeYearStats, daysInMonth, isEntryEmpty } from './utils';
 import { getReadableInk } from './themes';
 
@@ -14,7 +14,7 @@ export interface PdfExportOptions {
   includeSymbols: boolean;
 }
 
-const PDF_MARKS = ['*', '+', '=', '-', 'x'] as const;
+const PDF_MARKS = ['*', '+', '=', '-', 'x', '#', '^', 'o', 's', '+', 'v', 'n', 'r', 'd', 'p', '.'] as const;
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -232,6 +232,7 @@ class PdfBuilder {
 export function generateDiaryPdf(journal: JournalData, opts: PdfExportOptions): Uint8Array {
   const doc = new PdfBuilder();
   const stats = computeYearStats(journal, opts.year);
+  const moodLabels = getMoodLabels(journal);
   const monthLetters = 'JFMAMJJASOND'.split('');
 
   let hasAnyPage = false;
@@ -287,12 +288,12 @@ export function generateDiaryPdf(journal: JournalData, opts: PdfExportOptions): 
         }
         const key = `${opts.year}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         const e = journal.days[key];
-        const hasMood = e && e.mood !== null && e.mood >= 0 && e.mood < 5;
+        const hasMood = e && e.mood !== null && e.mood >= 0 && e.mood < journal.palette.length;
         const fill = hasMood ? journal.palette[e.mood!] : '#FFFFFF';
         doc.rect(cx, ry, cell, cell, fill, '#1E1B24', 0.75);
         if (hasMood && opts.includeSymbols) {
           doc.text(
-            PDF_MARKS[e.mood!],
+            PDF_MARKS[e.mood! % PDF_MARKS.length],
             cx,
             ry + 5,
             9.5,
@@ -310,40 +311,39 @@ export function generateDiaryPdf(journal: JournalData, opts: PdfExportOptions): 
 
     // Right column: Vertical bullet-journal legend with colored labels & underlines
     const legendX = 374;
-    const legendY = 236;
-    const rowStep = 42;
-    const swatch = 20;
     const lineEndX = 534;
 
     const legendItems: { label: string; color: string; symbol: string; isEmpty?: boolean }[] = [
       { label: 'UNLOGGED', color: '#FFFFFF', symbol: '', isEmpty: true },
-      ...MOODS.map((m, i) => ({
+      ...moodLabels.map((m, i) => ({
         label: m.toUpperCase(),
         color: journal.palette[i],
-        symbol: PDF_MARKS[i],
+        symbol: PDF_MARKS[i % PDF_MARKS.length],
       })),
     ];
+    // Auto-scale vertical legend spacing cleanly if user added many keys (e.g. 8–16 keys)
+    const rowStep = Math.min(42, Math.max(22, Math.floor(420 / legendItems.length)));
+    const legendY = Math.max(150, 236 - Math.max(0, legendItems.length - 6) * 8);
+    const swatch = rowStep < 30 ? 15 : 20;
+    const labelFontSize = rowStep < 30 ? 10.5 : 13;
 
     legendItems.forEach((item, idx) => {
       const iy = legendY + idx * rowStep;
-      // Square swatch
       doc.rect(legendX, iy, swatch, swatch, item.color, '#1E1B24', 0.9);
       if (opts.includeSymbols && item.symbol) {
         doc.text(
           item.symbol,
           legendX,
-          iy + 4.5,
-          10.5,
+          iy + (swatch > 16 ? 4.5 : 2.5),
+          swatch > 16 ? 10.5 : 8.5,
           getReadableInk(item.color),
           'bold',
           'center',
           swatch
         );
       }
-      // Label text in matching mood color (darkened if very bright yellow for readability)
       const labelColor = item.isEmpty ? '#1E1B24' : getLegendTextColor(item.color);
-      doc.text(item.label, legendX + swatch + 14, iy + 3, 13.5, labelColor, 'spaced', 'left');
-      // Bullet-journal underline rule
+      doc.text(item.label, legendX + swatch + 14, iy + (swatch > 16 ? 3 : 1.5), labelFontSize, labelColor, 'spaced', 'left');
       doc.line(legendX + swatch + 14, iy + swatch + 1, lineEndX, iy + swatch + 1, '#1E1B24', 1);
     });
 
@@ -397,16 +397,16 @@ export function generateDiaryPdf(journal: JournalData, opts: PdfExportOptions): 
     doc.text('MOOD BREAKDOWN', 56, chartY, 12, '#1E1B24', 'spaced');
     const totalMood = stats.moodCounts.reduce((a, b) => a + b, 0);
     const maxBarW = doc.width - 260;
-    for (let i = 0; i < 5; i++) {
-      const ry = chartY + 34 + i * 38;
-      const count = stats.moodCounts[i];
+    for (let i = 0; i < moodLabels.length; i++) {
+      const ry = chartY + 34 + i * Math.min(38, Math.max(24, Math.floor(380 / moodLabels.length)));
+      const count = stats.moodCounts[i] ?? 0;
       const pct = totalMood > 0 ? Math.round((count / totalMood) * 100) : 0;
       const barW = totalMood > 0 ? Math.max(2, (count / totalMood) * maxBarW) : 0;
       doc.rect(56, ry, 18, 18, journal.palette[i], '#1E1B24', 0.8);
       if (opts.includeSymbols) {
-        doc.text(PDF_MARKS[i], 56, ry + 4, 9.5, getReadableInk(journal.palette[i]), 'bold', 'center', 18);
+        doc.text(PDF_MARKS[i % PDF_MARKS.length], 56, ry + 4, 9.5, getReadableInk(journal.palette[i]), 'bold', 'center', 18);
       }
-      doc.text(MOODS[i].toUpperCase(), 82, ry + 4, 10, getLegendTextColor(journal.palette[i]), 'bold');
+      doc.text(moodLabels[i].toUpperCase(), 82, ry + 4, 10, getLegendTextColor(journal.palette[i]), 'bold');
       doc.rect(164, ry, maxBarW, 18, '#FFFFFF', '#1E1B24', 0.6);
       if (barW > 0) doc.rect(164, ry, barW, 18, journal.palette[i]);
       doc.text(`${count} (${pct}%)`, 174 + maxBarW, ry + 4, 9.5, '#1E1B24', 'regular');
@@ -452,10 +452,12 @@ export function generateDiaryPdf(journal: JournalData, opts: PdfExportOptions): 
         }
 
         doc.rect(56, cy, doc.width - 112, cardH, '#FFFFFF', '#1E1B24', 0.75);
-        const swatchHex = entry.mood !== null ? journal.palette[entry.mood] : '#FFFFFF';
+        const swatchHex = entry.mood !== null ? journal.palette[entry.mood] ?? '#FFFFFF' : '#FFFFFF';
         doc.rect(66, cy + 12, 14, 14, swatchHex, '#1E1B24', 0.75);
         const moodPart =
-          entry.mood !== null ? `${PDF_MARKS[entry.mood]} ${MOODS[entry.mood]}` : 'Unrated';
+          entry.mood !== null && moodLabels[entry.mood]
+            ? `${PDF_MARKS[entry.mood % PDF_MARKS.length]} ${moodLabels[entry.mood]}`
+            : 'Unrated';
         const extras: string[] = [];
         if (entry.sleep !== null) extras.push(`Sleep ${(entry.sleep / 2).toFixed(1)}h`);
         if (entry.energy !== null) extras.push(`Energy ${entry.energy}/5`);

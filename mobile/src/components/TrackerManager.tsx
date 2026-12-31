@@ -52,7 +52,7 @@ export const TrackerManager: React.FC<TrackerManagerProps> = ({
   };
 
   const addKey = () => {
-    if (keys.length >= 10) return;
+    if (keys.length >= 20) return;
     const nextColor = MOOD_COLOR_CHOICES[keys.length % MOOD_COLOR_CHOICES.length];
     setKeys((prev) => [...prev, { id: makeId('k'), label: `Key ${prev.length + 1}`, color: nextColor }]);
   };
@@ -73,7 +73,7 @@ export const TrackerManager: React.FC<TrackerManagerProps> = ({
     if (!cleanTitle) return;
     const validKeys = keys
       .map((k, i) => ({ ...k, label: k.label.trim() || `Key ${i + 1}` }))
-      .slice(0, 10);
+      .slice(0, 20);
     onSave({
       id: initial?.id ?? makeId('trk'),
       title: cleanTitle,
@@ -163,9 +163,9 @@ export const TrackerManager: React.FC<TrackerManagerProps> = ({
         {/* Keys list */}
         <div className="pd-row-between" style={{ marginBottom: 8 }}>
           <span className="pd-muted-xs" style={{ fontWeight: 700 }}>
-            Colors &amp; labels ({keys.length}/10)
+            Colors &amp; labels ({keys.length}/20)
           </span>
-          {keys.length < 10 && (
+          {keys.length < 20 && (
             <button type="button" className="pd-btn-sm" onClick={addKey}>
               <Plus size={13} /> Add key
             </button>
@@ -246,6 +246,18 @@ export const TrackerManager: React.FC<TrackerManagerProps> = ({
             );
           })}
         </div>
+
+        {keys.length < 20 && (
+          <button
+            type="button"
+            className="pd-action-btn"
+            style={{ width: '100%', marginTop: 10, borderStyle: 'dashed' }}
+            onClick={addKey}
+          >
+            <Plus size={15} />
+            <span>Add key</span>
+          </button>
+        )}
 
         <div className="pd-modal-footer">
           {isEditing && onDelete && initial ? (

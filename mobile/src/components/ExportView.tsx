@@ -11,7 +11,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { JournalData, LayoutConfig, MOOD_SYMBOLS, MOODS } from '../types';
+import { getMoodLabels, getMoodSymbol, JournalData, LayoutConfig } from '../types';
 import { computeYearStats, daysInMonth, isEntryEmpty, toDateKey } from '../utils';
 import { generateDiaryPdf, PdfExportOptions } from '../exportPdf';
 import { getReadableInk, ThemeTokens } from '../themes';
@@ -68,6 +68,7 @@ export const ExportView: React.FC<ExportViewProps> = ({
   const [exporting, setExporting] = useState(false);
 
   const stats = useMemo(() => computeYearStats(journal, year), [journal, year]);
+  const moodLabels = getMoodLabels(journal);
   const monthLetters = 'JFMAMJJASOND'.split('');
 
   const matchingCount = useMemo(() => {
@@ -222,7 +223,7 @@ export const ExportView: React.FC<ExportViewProps> = ({
                         }
                         const key = `${year}-${String(mIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                         const e = journal.days[key];
-                        const hasMood = e && e.mood !== null && e.mood >= 0 && e.mood < 5;
+                        const hasMood = e && e.mood !== null && e.mood >= 0 && e.mood < journal.palette.length;
                         const bg = hasMood ? journal.palette[e.mood!] : '#FFFFFF';
                         return (
                           <span
@@ -233,7 +234,7 @@ export const ExportView: React.FC<ExportViewProps> = ({
                               color: hasMood ? getReadableInk(bg) : undefined,
                             }}
                           >
-                            {hasMood && includeSymbols ? MOOD_SYMBOLS[e.mood!] : ''}
+                            {hasMood && includeSymbols ? getMoodSymbol(e.mood!) : ''}
                           </span>
                         );
                       })}
@@ -252,8 +253,8 @@ export const ExportView: React.FC<ExportViewProps> = ({
                     UNLOGGED
                   </span>
                 </div>
-                {MOODS.map((m, i) => (
-                  <div key={m} className="pd-bujo-legend-item">
+                {moodLabels.map((m, i) => (
+                  <div key={i} className="pd-bujo-legend-item">
                     <span
                       className="pd-bujo-swatch"
                       style={{
@@ -261,7 +262,7 @@ export const ExportView: React.FC<ExportViewProps> = ({
                         color: getReadableInk(journal.palette[i]),
                       }}
                     >
-                      {includeSymbols ? MOOD_SYMBOLS[i] : ''}
+                      {includeSymbols ? getMoodSymbol(i) : ''}
                     </span>
                     <span
                       className="pd-bujo-legend-text"

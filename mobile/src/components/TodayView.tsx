@@ -18,10 +18,10 @@ import {
 import {
   CustomTracker,
   DayEntry,
+  getMoodLabels,
+  getMoodSymbol,
   JournalData,
   LayoutConfig,
-  MOOD_SYMBOLS,
-  MOODS,
   TodaySectionId,
 } from '../types';
 import {
@@ -87,6 +87,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const year = Number(dateKey.slice(0, 4));
   const stats = computeYearStats(journal, year);
   const accentInk = getReadableInk(layout.accentColor);
+  const moodLabels = getMoodLabels(journal);
 
   const allowedDays = [
     { key: addDays(todayKey, -2), label: '2 days ago' },
@@ -300,28 +301,32 @@ export const TodayView: React.FC<TodayViewProps> = ({
               <span className="pd-section-title" style={{ marginBottom: 0 }}>
                 How {isToday ? 'are you feeling' : 'did this day feel'}?
               </span>
-              {entry.mood !== null && (
+              {entry.mood !== null && moodLabels[entry.mood] && (
                 <span
                   className="pd-chip pd-chip-sm"
                   style={{
-                    background: journal.palette[entry.mood],
-                    color: getReadableInk(journal.palette[entry.mood]),
+                    background: journal.palette[entry.mood] ?? theme.pale,
+                    color: getReadableInk(journal.palette[entry.mood] ?? theme.pale),
                     borderColor: 'transparent',
                   }}
                 >
-                  {layout.showSymbols && <span>{MOOD_SYMBOLS[entry.mood]}</span>}
-                  <span>{MOODS[entry.mood]}</span>
+                  {layout.showSymbols && <span>{getMoodSymbol(entry.mood)}</span>}
+                  <span>{moodLabels[entry.mood]}</span>
                 </span>
               )}
             </div>
-            <div className="pd-mood-row" role="radiogroup" aria-label="Select daily mood">
-              {MOODS.map((label, idx) => {
+            <div
+              className={`pd-mood-row ${moodLabels.length > 5 ? 'is-many' : ''}`}
+              role="radiogroup"
+              aria-label="Select daily mood"
+            >
+              {moodLabels.map((label, idx) => {
                 const selected = entry.mood === idx;
-                const color = journal.palette[idx];
-                const sym = MOOD_SYMBOLS[idx];
+                const color = journal.palette[idx] ?? theme.blank;
+                const sym = getMoodSymbol(idx);
                 return (
                   <button
-                    key={label}
+                    key={idx}
                     type="button"
                     role="radio"
                     aria-checked={selected}
