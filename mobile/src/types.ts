@@ -53,14 +53,108 @@ export const HABIT_SUGGESTIONS: string[] = [
   'Sleep early',
 ];
 
+export interface CustomTrackerKey {
+  id: string;
+  label: string;
+  color: string;
+}
+
+export interface CustomTracker {
+  id: string;
+  title: string;
+  multiSelect: boolean;
+  keys: CustomTrackerKey[];
+  /** dateKey (YYYY-MM-DD) -> selected key IDs */
+  logs: Record<string, string[]>;
+}
+
+export const TRACKER_TEMPLATES: {
+  id: string;
+  title: string;
+  multiSelect: boolean;
+  keys: Omit<CustomTrackerKey, 'id'>[];
+}[] = [
+  {
+    id: 'workouts',
+    title: 'Workouts',
+    multiSelect: true,
+    keys: [
+      { label: 'Cardio', color: '#E86F5A' },
+      { label: 'Strength', color: '#3B6FB6' },
+      { label: 'Yoga', color: '#7FA7A0' },
+      { label: 'Walk', color: '#FFE66D' },
+      { label: 'Rest day', color: '#A58FE0' },
+    ],
+  },
+  {
+    id: 'stress',
+    title: 'Stress',
+    multiSelect: false,
+    keys: [
+      { label: 'Calm', color: '#3CBF9D' },
+      { label: 'Mild', color: '#FFE66D' },
+      { label: 'Moderate', color: '#F2B441' },
+      { label: 'High', color: '#E86F5A' },
+      { label: 'Overwhelmed', color: '#4B2E83' },
+    ],
+  },
+  {
+    id: 'water',
+    title: 'Water',
+    multiSelect: false,
+    keys: [
+      { label: '8+ glasses', color: '#3B6FB6' },
+      { label: '6–7 glasses', color: '#5EB1E5' },
+      { label: '4–5 glasses', color: '#7FA7A0' },
+      { label: 'Low', color: '#F2B441' },
+    ],
+  },
+  {
+    id: 'symptoms',
+    title: 'Health & Symptoms',
+    multiSelect: true,
+    keys: [
+      { label: 'Felt great', color: '#3CBF9D' },
+      { label: 'Headache', color: '#E86F5A' },
+      { label: 'Tired', color: '#A58FE0' },
+      { label: 'Sore', color: '#F2B441' },
+      { label: 'Sick', color: '#4B2E83' },
+    ],
+  },
+  {
+    id: 'reading',
+    title: 'Reading',
+    multiSelect: false,
+    keys: [
+      { label: '60+ min', color: '#4B2E83' },
+      { label: '30–60 min', color: '#3B6FB6' },
+      { label: '15–30 min', color: '#7FA7A0' },
+      { label: 'A few pages', color: '#FFE66D' },
+    ],
+  },
+  {
+    id: 'social',
+    title: 'Social',
+    multiSelect: true,
+    keys: [
+      { label: 'Family', color: '#F2B441' },
+      { label: 'Friends', color: '#FFE66D' },
+      { label: 'Partner', color: '#D95B8A' },
+      { label: 'Solo time', color: '#7FA7A0' },
+    ],
+  },
+];
+
 export interface DayEntry {
   mood: number | null; // 0 (Great) .. 4 (Awful)
   energy: number | null; // 1..5
   productivity: number | null; // 1..5
   sleep: number | null; // half-hours 0..48
-  habits: boolean[]; // length matches journal.labels (1..6)
+  habits: boolean[]; // length matches journal.labels (1..99)
   note: string;
   tags?: string[];
+  /** Optional compressed on-device JPEG data URL */
+  photo?: string;
 }
 
 export interface StandaloneNote {
@@ -87,6 +181,7 @@ export type TodaySectionId =
   | 'banner'
   | 'streak'
   | 'mood'
+  | 'trackers'
   | 'note'
   | 'sleep'
   | 'energy'
@@ -129,6 +224,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
     'banner',
     'streak',
     'mood',
+    'trackers',
     'note',
     'habits',
     'sleep',
@@ -156,13 +252,15 @@ export interface JournalData {
   days: Record<string, DayEntry>; // key: YYYY-MM-DD
   standaloneNotes: StandaloneNote[];
   streakRewards?: StreakReward[];
+  customTrackers?: CustomTracker[];
 }
 
 export const SECTION_META: Record<TodaySectionId, { label: string; description: string }> = {
   banner: { label: 'Year progress banner', description: 'Sunset header & days logged' },
   streak: { label: 'Streak card', description: 'Current streak & weekly dots' },
   mood: { label: 'Mood check-in', description: 'Pick how today felt' },
-  note: { label: 'Daily note', description: 'Short reflection with #tags' },
+  trackers: { label: 'Custom pixel trackers', description: 'Pixa-style multi-key trackers' },
+  note: { label: 'Daily note & photo', description: 'Reflection, #tags & photo memory' },
   habits: { label: 'Daily habits', description: 'Up to 99 custom daily check-boxes' },
   sleep: { label: 'Sleep tracker', description: 'Hours slept last night' },
   energy: { label: 'Energy', description: '1 to 5 rating' },

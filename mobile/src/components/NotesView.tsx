@@ -55,7 +55,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const dailyNotes = useMemo(() => {
     const entries = Object.entries(journal.days)
-      .filter(([, e]) => e.note.trim().length > 0)
+      .filter(([, e]) => e.note.trim().length > 0 || Boolean(e.photo))
       .sort(([a], [b]) => b.localeCompare(a));
     if (!q) return entries;
     return entries.filter(([dateKey, e]) => {
@@ -353,9 +353,18 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   </div>
                   <span className="pd-muted-xs pd-tabular">{dateKey}</span>
                 </div>
-                <p className="pd-note-body" style={{ textAlign: 'left' }}>
-                  {entry.note}
-                </p>
+                {entry.photo && (
+                  <img
+                    src={entry.photo}
+                    alt={`Memory from ${dateKey}`}
+                    className="pd-timeline-photo"
+                  />
+                )}
+                {entry.note.trim() && (
+                  <p className="pd-note-body" style={{ textAlign: 'left' }}>
+                    {entry.note}
+                  </p>
+                )}
                 {(entry.tags ?? []).length > 0 && (
                   <div className="pd-chip-row" style={{ marginTop: 8 }}>
                     {(entry.tags ?? []).map((t) => (

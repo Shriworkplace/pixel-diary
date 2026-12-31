@@ -1,4 +1,4 @@
-import { DayEntry, JournalData, Metric, MOOD_SYMBOLS, MOODS } from './types';
+import { CustomTracker, DayEntry, JournalData, Metric, MOOD_SYMBOLS, MOODS } from './types';
 
 export function toDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -112,8 +112,93 @@ export function isEntryEmpty(e?: DayEntry): boolean {
     e.productivity === null &&
     e.sleep === null &&
     !anyHabit &&
-    e.note.trim() === ''
+    e.note.trim() === '' &&
+    !e.photo
   );
+}
+
+/** Build a CSS background for 1..4+ selected colors (diagonal split pixel like Pixa!). */
+export function buildSplitPixelBackground(colors: string[], fallback: string): string {
+  if (colors.length === 0) return fallback;
+  if (colors.length === 1) return colors[0];
+  if (colors.length === 2) {
+    return `linear-gradient(135deg, ${colors[0]} 0% 50%, ${colors[1]} 50% 100%)`;
+  }
+  if (colors.length === 3) {
+    return `conic-gradient(from -30deg, ${colors[0]} 0deg 120deg, ${colors[1]} 120deg 240deg, ${colors[2]} 240deg 360deg)`;
+  }
+  const slice = colors.slice(0, 4);
+  const step = 360 / slice.length;
+  const stops = slice
+    .map((c, i) => `${c} ${(i * step).toFixed(1)}deg ${((i + 1) * step).toFixed(1)}deg`)
+    .join(', ');
+  return `conic-gradient(${stops})`;
+}
+
+/** Resize & compress an uploaded day photo on-device so localStorage stays fast and private. */
+export function compressDayPhoto(file: File, maxDim = 640, quality = 0.76): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      if (typeof reader.result === 'string') img.src = reader.result;
+      else reject(new Error('Invalid image data'));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function computeMonthlyLoggedCounts(journal: JournalData, year: number): number[] {
+  const counts = new Array<number>(12).fill(0);
+  const prefix = `${year}-`;
+  for (const [key, entry] of Object.entries(journal.days)) {
+    if (!key.startsWith(prefix) || isEntryEmpty(entry)) continue;
+    const m = Number(key.slice(5, 7)) - 1;
+    if (m >= 0 && m < 12) counts[m]++;
+  }
+  return counts;
+}
+
+export function computeTrackerStats(tracker: CustomTracker, year: number) {
+  const prefix = `${year}-`;
+  const counts: Record<string, number> = {};
+  for (const k of tracker.keys) counts[k.id] = 0;
+  let loggedDays = 0;
+  const monthly = new Array<number>(12).fill(0);
+  const dates: string[] = [];
+
+  for (const [dateKey, selectedIds] of Object.entries(tracker.logs)) {
+    if (!dateKey.startsWith(prefix) || !Array.isArray(selectedIds) || selectedIds.length === 0) {
+      continue;
+    }
+    const valid = selectedIds.filter((id) => id in counts);
+    if (valid.length === 0) continue;
+    loggedDays++;
+    dates.push(dateKey);
+    const m = Number(dateKey.slice(5, 7)) - 1;
+    if (m >= 0 && m < 12) monthly[m]++;
+    for (const id of valid) counts[id]++;
+  }
+
+  const streak = computeStreak(dates, toDateKey(new Date()));
+  return { loggedDays, counts, monthly, bestStreak: streak.best, currentStreak: streak.current };
 }
 
 export function emptyEntry(habitCount = 3): DayEntry {

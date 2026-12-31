@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -7,12 +8,15 @@ import {
   Gift,
   Lock,
   Minus,
+  Pencil,
   Plus,
   Search,
   Trash2,
   Trophy,
+  X,
 } from 'lucide-react';
 import {
+  CustomTracker,
   DayEntry,
   JournalData,
   LayoutConfig,
@@ -22,6 +26,7 @@ import {
 } from '../types';
 import {
   addDays,
+  compressDayPhoto,
   computeYearStats,
   emptyEntry,
   formatDisplayDate,
@@ -45,7 +50,11 @@ interface TodayViewProps {
   journal: JournalData;
   onUpdateDay: (key: string, entry: DayEntry) => void;
   onClearDay: (key: string) => void;
+  onToggleTrackerKey?: (trackerId: string, dateKey: string, keyId: string) => void;
+  onOpenNewTracker?: () => void;
+  onEditTracker?: (tracker: CustomTracker) => void;
   onOpenAwards?: () => void;
+  onShowToast?: (msg: string) => void;
   layout: LayoutConfig;
   theme: ThemeTokens;
   onHaptic?: () => void;
@@ -59,12 +68,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
   journal,
   onUpdateDay,
   onClearDay,
+  onToggleTrackerKey,
+  onOpenNewTracker,
+  onEditTracker,
   onOpenAwards,
+  onShowToast,
   layout,
   theme,
   onHaptic,
 }) => {
   const [habitQuery, setHabitQuery] = useState('');
+  const photoRef = useRef<HTMLInputElement | null>(null);
   const todayKey = toDateKey(new Date());
   const isToday = dateKey === todayKey;
   const logStatus = getDateLogStatus(dateKey, todayKey);
@@ -98,6 +112,19 @@ export const TodayView: React.FC<TodayViewProps> = ({
     const current = entry.tags ?? [];
     const exists = current.includes(tag);
     patch({ tags: exists ? current.filter((t) => t !== tag) : [...current, tag] });
+  };
+
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !canEdit) return;
+    try {
+      const dataUrl = await compressDayPhoto(file, 640, 0.76);
+      patch({ photo: dataUrl });
+      onShowToast?.('Photo attached (stored privately on device)');
+    } catch {
+      onShowToast?.('Could not attach photo');
+    }
   };
 
   const renderSection = (id: TodaySectionId) => {
@@ -340,12 +367,126 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         );
 
+      case 'trackers': {
+        const trackers = journal.customTrackers ?? [];
+        return (
+          <div key={id} className={`pd-card ${!canEdit ? 'is-locked-card' : ''}`}>
+            <div className="pd-row-between" style={{ marginBottom: trackers.length ? 12 : 6 }}>
+              <div>
+                <div className="pd-section-title" style={{ marginBottom: 1 }}>
+                  Pixel Trackers
+                </div>
+                <div className="pd-muted-xs">
+                  {trackers.length === 0
+                    ? 'Create custom color trackers like Workouts, Stress, or Water'
+                    : 'Tap one or more colors for this day'}
+                </div>
+              </div>
+              {onOpenNewTracker && (
+                <button
+                  type="button"
+                  className="pd-btn-sm"
+                  style={{
+                    background: theme.pale,
+                    color: layout.accentColor,
+                    borderColor: 'transparent',
+                    flexShrink: 0,
+                  }}
+                  onClick={onOpenNewTracker}
+                >
+                  <Plus size={14} /> New
+                </button>
+              )}
+            </div>
+
+            {trackers.length > 0 && (
+              <div className="pd-trackers-stack">
+                {trackers.map((trk) => {
+                  const selectedIds = trk.logs[dateKey] ?? [];
+                  return (
+                    <div
+                      key={trk.id}
+                      className="pd-tracker-log-card"
+                      style={{ background: theme.cardAlt }}
+                    >
+                      <div className="pd-row-between" style={{ marginBottom: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                          <span style={{ fontWeight: 700, fontSize: 13.5 }}>{trk.title}</span>
+                          {trk.multiSelect && (
+                            <span className="pd-muted-xs" style={{ fontSize: 10.5 }}>
+                              multi
+                            </span>
+                          )}
+                        </div>
+                        {onEditTracker && (
+                          <button
+                            type="button"
+                            className="pd-icon-btn-sm"
+                            onClick={() => onEditTracker(trk)}
+                            aria-label={`Edit ${trk.title}`}
+                            title="Edit tracker"
+                          >
+                            <Pencil size={12} />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="pd-tracker-keys-pills">
+                        {trk.keys.map((k) => {
+                          const active = selectedIds.includes(k.id);
+                          const ink = getReadableInk(k.color);
+                          return (
+                            <button
+                              key={k.id}
+                              type="button"
+                              disabled={!canEdit}
+                              aria-pressed={active}
+                              className={`pd-tracker-key-pill ${active ? 'is-active' : ''}`}
+                              style={
+                                active
+                                  ? {
+                                      background: k.color,
+                                      color: ink,
+                                      borderColor: k.color,
+                                    }
+                                  : {
+                                      background: theme.card,
+                                      color: theme.ink,
+                                      borderColor: theme.line,
+                                    }
+                              }
+                              onClick={() => {
+                                onHaptic?.();
+                                onToggleTrackerKey?.(trk.id, dateKey, k.id);
+                              }}
+                            >
+                              <span
+                                className="pd-tracker-dot"
+                                style={{
+                                  background: active ? ink : k.color,
+                                }}
+                                aria-hidden="true"
+                              />
+                              <span>{k.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      }
+
       case 'note':
         return (
           <div key={id} className={`pd-card ${!canEdit ? 'is-locked-card' : ''}`}>
             <div className="pd-row-between" style={{ marginBottom: 8 }}>
               <span className="pd-section-title" style={{ marginBottom: 0 }}>
-                Daily note
+                Daily note &amp; photo
               </span>
               <span className="pd-muted-xs pd-tabular">{entry.note.length}/2000</span>
             </div>
@@ -365,6 +506,41 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 onUpdateDay(dateKey, { ...entry, note: e.target.value });
               }}
             />
+
+            {/* Optional On-Device Day Photo (like Pixa) */}
+            {entry.photo ? (
+              <div className="pd-day-photo-wrap">
+                <img src={entry.photo} alt={`Memory from ${dateKey}`} className="pd-day-photo-img" />
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="pd-day-photo-remove"
+                    onClick={() => patch({ photo: undefined })}
+                    aria-label="Remove photo"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            ) : canEdit ? (
+              <button
+                type="button"
+                className="pd-photo-add-btn"
+                onClick={() => photoRef.current?.click()}
+              >
+                <Camera size={15} />
+                <span>Add photo memory</span>
+              </button>
+            ) : null}
+
+            <input
+              ref={photoRef}
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={handlePhotoSelect}
+            />
+
             <div className="pd-chip-row" style={{ marginTop: 10 }}>
               {QUICK_TAGS.map((tag) => {
                 const active = (entry.tags ?? []).includes(tag);

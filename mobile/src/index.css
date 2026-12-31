@@ -2386,6 +2386,262 @@ textarea:focus-visible {
   font-weight: 700;
 }
 
+/* =========================================================
+   Pixa-Style Custom Trackers, Photos & Insights Charts
+   ========================================================= */
+
+.pd-trackers-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pd-tracker-log-card {
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.pd-tracker-keys-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.pd-tracker-key-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: transform 0.1s ease, background 0.14s ease;
+}
+
+.pd-tracker-key-pill:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.pd-tracker-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.pd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(18, 16, 28, 0.48);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.pd-modal-card {
+  width: 100%;
+  max-width: 480px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  border-radius: 22px;
+  border: 1px solid;
+  padding: 20px 18px;
+  box-shadow: 0 20px 56px rgba(18, 16, 28, 0.25);
+}
+
+.pd-tracker-keys-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.pd-tracker-key-wrap {
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  padding: 8px;
+}
+
+.pd-tracker-key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pd-tracker-swatch-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 2px solid;
+  flex-shrink: 0;
+}
+
+.pd-tracker-color-drawer {
+  margin-top: 10px;
+}
+
+.pd-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 18px;
+  gap: 10px;
+}
+
+/* On-Device Day Photo */
+.pd-photo-add-btn {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  border: 1px dashed var(--pd-line);
+  background: var(--pd-card-alt);
+  color: var(--pd-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pd-day-photo-wrap {
+  position: relative;
+  margin-top: 10px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--pd-line);
+  max-width: 260px;
+}
+
+.pd-day-photo-img {
+  width: 100%;
+  max-height: 200px;
+  object-fit: cover;
+  display: block;
+}
+
+.pd-day-photo-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(20, 18, 28, 0.72);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pd-inspector-photo {
+  width: 68px;
+  height: 68px;
+  border-radius: 12px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--pd-line);
+}
+
+.pd-timeline-photo {
+  width: 100%;
+  max-width: 220px;
+  max-height: 150px;
+  object-fit: cover;
+  border-radius: 12px;
+  display: block;
+  margin-top: 8px;
+  border: 1px solid var(--pd-line);
+}
+
+/* Insights Breakdown & Monthly Activity Chart */
+.pd-breakdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pd-breakdown-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 118px) 1fr 68px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.pd-breakdown-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pd-breakdown-track {
+  height: 9px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.pd-breakdown-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.28s ease;
+}
+
+.pd-breakdown-val {
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--pd-muted);
+}
+
+.pd-month-bars {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 6px;
+  height: 92px;
+  align-items: end;
+}
+
+.pd-month-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+}
+
+.pd-month-bar-track {
+  flex: 1;
+  width: 100%;
+  max-width: 22px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.pd-month-bar-fill {
+  width: 100%;
+  border-radius: 6px 6px 3px 3px;
+  transition: height 0.3s ease;
+}
+
+.pd-month-bar-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--pd-muted);
+}
+
 /* Reduced motion preference (WCAG 2.2 / §9) */
 @media (prefers-reduced-motion: reduce) {
   *,

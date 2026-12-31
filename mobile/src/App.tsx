@@ -15,6 +15,7 @@ import { App as CapApp } from '@capacitor/app';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import {
+  CustomTracker,
   DEFAULT_HABITS,
   DEFAULT_LAYOUT,
   DEFAULT_PALETTE,
@@ -39,6 +40,7 @@ import { NotesView } from './components/NotesView';
 import { AwardsView } from './components/AwardsView';
 import { ExportView } from './components/ExportView';
 import { CustomizeView } from './components/CustomizeView';
+import { TrackerManager } from './components/TrackerManager';
 
 interface WidgetBridgePlugin {
   updateWidget(options: {
@@ -69,6 +71,7 @@ function emptyJournal(): JournalData {
     days: {},
     standaloneNotes: [],
     streakRewards: [],
+    customTrackers: [],
   };
 }
 
@@ -87,6 +90,7 @@ function loadJournal(): JournalData {
         days: parsed.days ?? {},
         standaloneNotes: parsed.standaloneNotes ?? [],
         streakRewards: parsed.streakRewards ?? [],
+        customTrackers: Array.isArray(parsed.customTrackers) ? parsed.customTrackers : [],
       };
     }
   } catch {
@@ -104,6 +108,7 @@ function loadLayout(): LayoutConfig {
         'banner',
         'streak',
         'mood',
+        'trackers',
         'note',
         'habits',
         'sleep',
@@ -113,6 +118,10 @@ function loadLayout(): LayoutConfig {
       const cleanedOrder = (parsed.todayOrder ?? DEFAULT_LAYOUT.todayOrder).filter(
         (id): id is TodaySectionId => validIds.includes(id as TodaySectionId)
       );
+      if (!cleanedOrder.includes('trackers')) {
+        const moodIdx = cleanedOrder.indexOf('mood');
+        cleanedOrder.splice(moodIdx >= 0 ? moodIdx + 1 : 2, 0, 'trackers');
+      }
       for (const id of validIds) {
         if (!cleanedOrder.includes(id)) cleanedOrder.push(id);
       }
@@ -150,6 +159,8 @@ export const App: React.FC = () => {
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
   const [toast, setToast] = useState<ToastState | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [trackerModalOpen, setTrackerModalOpen] = useState(false);
+  const [editingTracker, setEditingTracker] = useState<CustomTracker | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const isNative = Capacitor.isNativePlatform();
 
@@ -305,6 +316,60 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleSaveTracker = (tracker: CustomTracker) => {
+    mutateJournal((prev) => {
+      const list = prev.customTrackers ?? [];
+      const exists = list.some((t) => t.id === tracker.id);
+      return {
+        ...prev,
+        customTrackers: exists
+          ? list.map((t) => (t.id === tracker.id ? tracker : t))
+          : [...list, tracker],
+      };
+    });
+    showToast(`Saved “${tracker.title}” tracker`);
+  };
+
+  const handleDeleteTracker = (id: string) => {
+    const previous = (activeJournal.customTrackers ?? []).find((t) => t.id === id);
+    if (!previous) return;
+    mutateJournal((prev) => ({
+      ...prev,
+      customTrackers: (prev.customTrackers ?? []).filter((t) => t.id !== id),
+    }));
+    showToast(`Deleted “${previous.title}”`, () => {
+      mutateJournal((prev) => ({
+        ...prev,
+        customTrackers: [...(prev.customTrackers ?? []), previous],
+      }));
+    });
+  };
+
+  const handleToggleTrackerKey = (trackerId: string, dKey: string, keyId: string) => {
+    if (!canLogDate(dKey)) {
+      showToast('You can only log today, yesterday, or 2 days ago');
+      return;
+    }
+    mutateJournal((prev) => ({
+      ...prev,
+      customTrackers: (prev.customTrackers ?? []).map((t) => {
+        if (t.id !== trackerId) return t;
+        const cur = t.logs[dKey] ?? [];
+        const has = cur.includes(keyId);
+        let nextSel: string[];
+        if (t.multiSelect) {
+          nextSel = has ? cur.filter((id) => id !== keyId) : [...cur, keyId];
+        } else {
+          nextSel = has ? [] : [keyId];
+        }
+        const nextLogs = { ...t.logs };
+        if (nextSel.length === 0) delete nextLogs[dKey];
+        else nextLogs[dKey] = nextSel;
+        return { ...t, logs: nextLogs };
+      }),
+    }));
+  };
+
   const handleSaveNote = (note: StandaloneNote) => {
     mutateJournal((prev) => {
       const existing = prev.standaloneNotes ?? [];
@@ -432,6 +497,7 @@ export const App: React.FC = () => {
         days: parsed.days,
         standaloneNotes: Array.isArray(parsed.standaloneNotes) ? parsed.standaloneNotes : [],
         streakRewards: Array.isArray(parsed.streakRewards) ? parsed.streakRewards : [],
+        customTrackers: Array.isArray(parsed.customTrackers) ? parsed.customTrackers : [],
       });
       showToast('Backup restored', () => setPersonalJournal(previous));
     } catch {
@@ -560,7 +626,17 @@ export const App: React.FC = () => {
                 journal={activeJournal}
                 onUpdateDay={handleUpdateDay}
                 onClearDay={handleClearDay}
+                onToggleTrackerKey={handleToggleTrackerKey}
+                onOpenNewTracker={() => {
+                  setEditingTracker(null);
+                  setTrackerModalOpen(true);
+                }}
+                onEditTracker={(trk) => {
+                  setEditingTracker(trk);
+                  setTrackerModalOpen(true);
+                }}
                 onOpenAwards={() => setTab('awards')}
+                onShowToast={(msg) => showToast(msg)}
                 layout={layout}
                 theme={theme}
                 onHaptic={triggerHaptic}
@@ -583,6 +659,10 @@ export const App: React.FC = () => {
                   setTab('today');
                 }}
                 onOpenDownload={() => setTab('export')}
+                onOpenNewTracker={() => {
+                  setEditingTracker(null);
+                  setTrackerModalOpen(true);
+                }}
                 journal={activeJournal}
                 layout={layout}
                 theme={theme}
@@ -708,6 +788,21 @@ export const App: React.FC = () => {
           )}
         </main>
       </div>
+
+      {/* Custom Pixel Tracker Modal (Pixa-style) */}
+      {trackerModalOpen && (
+        <TrackerManager
+          initial={editingTracker}
+          accentColor={layout.accentColor}
+          theme={theme}
+          onSave={handleSaveTracker}
+          onDelete={handleDeleteTracker}
+          onClose={() => {
+            setTrackerModalOpen(false);
+            setEditingTracker(null);
+          }}
+        />
+      )}
 
       {/* Undoable Toast Notification */}
       {toast && (

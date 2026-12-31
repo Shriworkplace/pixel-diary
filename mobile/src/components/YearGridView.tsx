@@ -1,8 +1,19 @@
-import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Edit3, FileText, Lock } from 'lucide-react';
-import { JournalData, LayoutConfig, Metric, MONTHS, MOOD_SYMBOLS, MOODS } from '../types';
+import React, { useMemo, useState } from 'react';
+import { BarChart3, ChevronLeft, ChevronRight, Download, Edit3, FileText, Lock, Plus } from 'lucide-react';
 import {
+  CustomTracker,
+  JournalData,
+  LayoutConfig,
+  Metric,
+  MONTHS,
+  MOOD_SYMBOLS,
+  MOODS,
+} from '../types';
+import {
+  buildSplitPixelBackground,
   canLogDate,
+  computeMonthlyLoggedCounts,
+  computeTrackerStats,
   computeYearStats,
   daysInMonth,
   formatAccessibleDate,
@@ -25,12 +36,13 @@ interface YearGridViewProps {
   onSelectDay: (key: string) => void;
   onEditDay: (key: string) => void;
   onOpenDownload?: () => void;
+  onOpenNewTracker?: () => void;
   journal: JournalData;
   layout: LayoutConfig;
   theme: ThemeTokens;
 }
 
-const METRICS: { id: Metric; label: string }[] = [
+const BUILTIN_METRICS: { id: Metric; label: string }[] = [
   { id: 'mood', label: 'Mood' },
   { id: 'sleep', label: 'Sleep' },
   { id: 'energy', label: 'Energy' },
@@ -45,18 +57,38 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
   onSelectDay,
   onEditDay,
   onOpenDownload,
+  onOpenNewTracker,
   journal,
   layout,
   theme,
 }) => {
-  const [metric, setMetric] = useState<Metric>('mood');
+  const [selectedLayer, setSelectedLayer] = useState<string>('mood');
   const [habitFilter, setHabitFilter] = useState<number | null>(null);
   const todayKey = toDateKey(new Date());
+
+  const customTrackers = journal.customTrackers ?? [];
+  const activeCustom: CustomTracker | null = selectedLayer.startsWith('custom:')
+    ? customTrackers.find((t) => `custom:${t.id}` === selectedLayer) ?? null
+    : null;
+  const metric: Metric = activeCustom
+    ? 'mood'
+    : (BUILTIN_METRICS.some((m) => m.id === selectedLayer) ? selectedLayer : 'mood') as Metric;
+
   const habitCount = Math.max(1, journal.labels.length);
   const safeHabitFilter =
-    metric === 'habits' && habitFilter !== null && habitFilter < habitCount ? habitFilter : null;
-  const stats = computeYearStats(journal, year);
+    !activeCustom && metric === 'habits' && habitFilter !== null && habitFilter < habitCount
+      ? habitFilter
+      : null;
+
+  const stats = useMemo(() => computeYearStats(journal, year), [journal, year]);
+  const monthlyMoodCounts = useMemo(() => computeMonthlyLoggedCounts(journal, year), [journal, year]);
+  const customStats = useMemo(
+    () => (activeCustom ? computeTrackerStats(activeCustom, year) : null),
+    [activeCustom, year]
+  );
+
   const legend = getMetricLegend(metric, habitCount, safeHabitFilter);
+  const accentInk = getReadableInk(layout.accentColor);
 
   const cellRadius =
     layout.cellShape === 'circle' ? '999px' : layout.cellShape === 'square' ? '2px' : '5px';
@@ -75,6 +107,39 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
 
   const renderCell = (mIdx: number, dayNum: number, sizePx?: number, allowGlyph = true) => {
     const key = `${year}-${String(mIdx + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+    const isSelected = key === selectedDateKey;
+    const isToday = key === todayKey;
+
+    if (activeCustom) {
+      const selectedIds = activeCustom.logs[key] ?? [];
+      const matchedKeys = activeCustom.keys.filter((k) => selectedIds.includes(k.id));
+      const bg = buildSplitPixelBackground(
+        matchedKeys.map((k) => k.color),
+        theme.blank
+      );
+      const label = matchedKeys.length
+        ? `${formatShortDate(key)}: ${matchedKeys.map((k) => k.label).join(', ')}`
+        : `${formatShortDate(key)}: unlogged`;
+      return (
+        <button
+          key={key}
+          type="button"
+          className={`pd-pixel-cell ${isSelected ? 'is-selected' : ''} ${isToday ? 'is-today' : ''}`}
+          style={{
+            background: bg,
+            borderRadius: cellRadius,
+            width: sizePx ? `${sizePx}px` : undefined,
+            height: sizePx ? `${sizePx}px` : undefined,
+            outlineColor: isSelected ? layout.accentColor : undefined,
+          }}
+          onClick={() => onSelectDay(key)}
+          title={label}
+          aria-label={label}
+          aria-pressed={isSelected}
+        />
+      );
+    }
+
     const entry = journal.days[key];
     const bucket = getMetricBucket(metric, entry, habitCount, safeHabitFilter);
     const color = getMetricColor(
@@ -87,10 +152,8 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
     );
     const symbol =
       allowGlyph && layout.showSymbols ? getMetricSymbol(metric, bucket, safeHabitFilter) : null;
-    const isSelected = key === selectedDateKey;
-    const isToday = key === todayKey;
     const hasExtra = entry && !isEntryEmpty(entry) && bucket === null;
-    const hasNote = Boolean(entry?.note.trim());
+    const hasNote = Boolean(entry?.note.trim() || entry?.photo);
 
     return (
       <button
@@ -119,6 +182,29 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
     );
   };
 
+  const activeLoggedCount = activeCustom && customStats ? customStats.loggedDays : stats.loggedDays;
+  const activeBestStreak = activeCustom && customStats ? customStats.bestStreak : stats.bestStreak;
+  const activeMonthly = activeCustom && customStats ? customStats.monthly : monthlyMoodCounts;
+  const maxMonthVal = Math.max(1, ...activeMonthly);
+
+  const selectedCustomKeys = activeCustom
+    ? activeCustom.keys.filter((k) => (activeCustom.logs[selectedDateKey] ?? []).includes(k.id))
+    : [];
+
+  // Key breakdown items for Pixa-style Insights chart
+  const breakdownItems = activeCustom && customStats
+    ? activeCustom.keys.map((k) => ({
+        label: k.label,
+        color: k.color,
+        count: customStats.counts[k.id] ?? 0,
+      }))
+    : MOODS.map((m, i) => ({
+        label: m,
+        color: journal.palette[i],
+        count: stats.moodCounts[i],
+      }));
+  const breakdownTotal = breakdownItems.reduce((acc, item) => acc + item.count, 0);
+
   return (
     <div className="pd-stack">
       <div className="pd-card">
@@ -144,7 +230,7 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className="pd-muted-xs pd-tabular">
-              {stats.loggedDays}/{stats.totalDays} logged
+              {activeLoggedCount}/{stats.totalDays} logged
             </span>
             {onOpenDownload && (
               <button
@@ -165,9 +251,10 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
           </div>
         </div>
 
-        <div className="pd-metric-tabs" role="tablist" aria-label="Grid metric layer">
-          {METRICS.map((m) => {
-            const active = metric === m.id;
+        {/* Built-in + Custom Tracker Tabs (like Pixa) */}
+        <div className="pd-metric-tabs" role="tablist" aria-label="Pixel tracker">
+          {BUILTIN_METRICS.map((m) => {
+            const active = !activeCustom && metric === m.id;
             return (
               <button
                 key={m.id}
@@ -180,59 +267,87 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
                     ? { background: theme.pale, color: layout.accentColor }
                     : { color: theme.muted }
                 }
-                onClick={() => setMetric(m.id)}
+                onClick={() => setSelectedLayer(m.id)}
               >
                 {m.label}
               </button>
             );
           })}
+          {customTrackers.map((trk) => {
+            const id = `custom:${trk.id}`;
+            const active = selectedLayer === id;
+            return (
+              <button
+                key={trk.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`pd-metric-tab ${active ? 'is-active' : ''}`}
+                style={
+                  active
+                    ? { background: theme.pale, color: layout.accentColor }
+                    : { color: theme.muted }
+                }
+                onClick={() => setSelectedLayer(id)}
+              >
+                {trk.title}
+              </button>
+            );
+          })}
+          {onOpenNewTracker && (
+            <button
+              type="button"
+              className="pd-metric-tab"
+              style={{
+                color: layout.accentColor,
+                border: `1px dashed ${layout.accentColor}`,
+              }}
+              onClick={onOpenNewTracker}
+            >
+              <Plus size={13} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 3 }} />
+              Tracker
+            </button>
+          )}
         </div>
 
         {/* Individual habit sub-filter when viewing the Habits layer */}
-        {metric === 'habits' && (
-          <div className={`pd-chip-row pd-habit-filter-strip ${journal.labels.length > 8 ? 'is-scrollable' : ''}`} style={{ marginTop: 10 }}>
+        {!activeCustom && metric === 'habits' && (
+          <div
+            className={`pd-chip-row pd-habit-filter-strip ${journal.labels.length > 8 ? 'is-scrollable' : ''}`}
+            style={{ marginTop: 10 }}
+          >
             <button
               type="button"
               className="pd-chip pd-chip-sm"
               style={
                 safeHabitFilter === null
-                  ? {
-                      background: layout.accentColor,
-                      color: getReadableInk(layout.accentColor),
-                      borderColor: layout.accentColor,
-                    }
+                  ? { background: layout.accentColor, color: accentInk, borderColor: layout.accentColor }
                   : undefined
               }
               onClick={() => setHabitFilter(null)}
             >
               All habits
             </button>
-            {journal.labels.map((label, idx) => {
-              const active = safeHabitFilter === idx;
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  className="pd-chip pd-chip-sm"
-                  style={
-                    active
-                      ? {
-                          background: layout.accentColor,
-                          color: getReadableInk(layout.accentColor),
-                          borderColor: layout.accentColor,
-                        }
-                      : undefined
-                  }
-                  onClick={() => setHabitFilter(idx)}
-                >
-                  {label || `Habit ${idx + 1}`}
-                </button>
-              );
-            })}
+            {journal.labels.map((label, idx) => (
+              <button
+                key={idx}
+                type="button"
+                className="pd-chip pd-chip-sm"
+                style={
+                  safeHabitFilter === idx
+                    ? { background: layout.accentColor, color: accentInk, borderColor: layout.accentColor }
+                    : undefined
+                }
+                onClick={() => setHabitFilter(idx)}
+              >
+                {label || `Habit ${idx + 1}`}
+              </button>
+            ))}
           </div>
         )}
       </div>
 
+      {/* Main Pixel Grid */}
       <div className="pd-card">
         {layout.gridStyle === 'classic' && (
           <div className="pd-classic-scroll">
@@ -299,32 +414,43 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
           </div>
         )}
 
+        {/* Legend */}
         <div className="pd-legend">
-          {legend.map((item) => {
-            const bg = getMetricColor(
-              metric,
-              item.bucket,
-              journal.palette,
-              theme.blank,
-              habitCount,
-              safeHabitFilter
-            );
-            return (
-              <div key={item.label} className="pd-legend-item">
-                <span
-                  className="pd-legend-swatch"
-                  style={{
-                    background: bg,
-                    color: getReadableInk(bg),
-                    borderRadius: cellRadius,
-                  }}
-                >
-                  {layout.showSymbols ? item.symbol : ''}
-                </span>
-                <span>{item.label}</span>
-              </div>
-            );
-          })}
+          {activeCustom
+            ? activeCustom.keys.map((k) => (
+                <div key={k.id} className="pd-legend-item">
+                  <span
+                    className="pd-legend-swatch"
+                    style={{ background: k.color, borderRadius: cellRadius }}
+                  />
+                  <span>{k.label}</span>
+                </div>
+              ))
+            : legend.map((item) => {
+                const bg = getMetricColor(
+                  metric,
+                  item.bucket,
+                  journal.palette,
+                  theme.blank,
+                  habitCount,
+                  safeHabitFilter
+                );
+                return (
+                  <div key={item.label} className="pd-legend-item">
+                    <span
+                      className="pd-legend-swatch"
+                      style={{
+                        background: bg,
+                        color: getReadableInk(bg),
+                        borderRadius: cellRadius,
+                      }}
+                    >
+                      {layout.showSymbols ? item.symbol : ''}
+                    </span>
+                    <span>{item.label}</span>
+                  </div>
+                );
+              })}
           <div className="pd-legend-item">
             <span
               className="pd-legend-swatch"
@@ -388,23 +514,60 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
           )}
         </div>
 
-        {selectedEntry?.note.trim() && (
+        {selectedCustomKeys.length > 0 && (
+          <div className="pd-chip-row" style={{ marginTop: 10 }}>
+            {selectedCustomKeys.map((k) => (
+              <span
+                key={k.id}
+                className="pd-chip pd-chip-sm"
+                style={{
+                  background: k.color,
+                  color: getReadableInk(k.color),
+                  borderColor: 'transparent',
+                }}
+              >
+                {k.label}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {(selectedEntry?.note.trim() || selectedEntry?.photo) && (
           <div className="pd-inspector-body" style={{ background: theme.cardAlt }}>
-            <div className="pd-inspector-note-text">
-              <FileText size={14} style={{ flexShrink: 0, marginTop: 2, opacity: 0.7 }} />
-              <span>{selectedEntry.note}</span>
-            </div>
+            {selectedEntry.photo && (
+              <img
+                src={selectedEntry.photo}
+                alt={`Memory from ${selectedDateKey}`}
+                className="pd-inspector-photo"
+              />
+            )}
+            {selectedEntry.note.trim() && (
+              <div className="pd-inspector-note-text">
+                <FileText size={14} style={{ flexShrink: 0, marginTop: 2, opacity: 0.7 }} />
+                <span>{selectedEntry.note}</span>
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Year Summary Stats */}
+      {/* Pixa-Style Statistics & Insights */}
       {layout.showYearStats && (
         <div className="pd-card">
-          <div className="pd-stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+          <div className="pd-row-between" style={{ marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <BarChart3 size={17} color={layout.accentColor} />
+              <span className="pd-section-title" style={{ marginBottom: 0 }}>
+                {activeCustom ? `${activeCustom.title} Insights` : `${year} Insights`}
+              </span>
+            </div>
+            <span className="pd-muted-xs pd-tabular">{breakdownTotal} entries</span>
+          </div>
+
+          <div className="pd-stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 16 }}>
             <div className="pd-stat-box">
               <div className="pd-muted-xs">Best streak</div>
-              <div className="pd-stat-val pd-tabular">{stats.bestStreak}d</div>
+              <div className="pd-stat-val pd-tabular">{activeBestStreak}d</div>
             </div>
             <div className="pd-stat-box">
               <div className="pd-muted-xs">Avg sleep</div>
@@ -416,35 +579,56 @@ export const YearGridView: React.FC<YearGridViewProps> = ({
             </div>
           </div>
 
-          {layout.showMoodMix && (
-            <div style={{ marginTop: 14 }}>
-              <div className="pd-row-between" style={{ marginBottom: 6 }}>
-                <span className="pd-muted-xs">Mood mix</span>
-                <span className="pd-muted-xs pd-tabular">
-                  {stats.moodCounts.reduce((a, b) => a + b, 0)} rated days
-                </span>
-              </div>
-              <div className="pd-mood-mix-bar">
-                {stats.moodCounts.map((count, idx) => {
-                  if (count === 0) return null;
-                  return (
+          {/* Horizontal Breakdown Bars */}
+          <div className="pd-breakdown-list">
+            {breakdownItems.map((item) => {
+              const pct = breakdownTotal > 0 ? Math.round((item.count / breakdownTotal) * 100) : 0;
+              return (
+                <div key={item.label} className="pd-breakdown-row">
+                  <div className="pd-breakdown-label">
+                    <span className="pd-tracker-dot" style={{ background: item.color }} />
+                    <span>{item.label}</span>
+                  </div>
+                  <div className="pd-breakdown-track" style={{ background: theme.blank }}>
                     <div
-                      key={idx}
-                      style={{
-                        flex: count,
-                        background: journal.palette[idx],
-                        height: '100%',
-                      }}
-                      title={`${MOODS[idx]} (${MOOD_SYMBOLS[idx]}): ${count} days`}
+                      className="pd-breakdown-fill"
+                      style={{ width: `${pct}%`, background: item.color }}
                     />
-                  );
-                })}
-                {stats.moodCounts.every((c) => c === 0) && (
-                  <div style={{ flex: 1, background: theme.blank, height: '100%' }} />
-                )}
-              </div>
+                  </div>
+                  <span className="pd-breakdown-val pd-tabular">
+                    {item.count} ({pct}%)
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Monthly Activity Bar Chart (J..D) */}
+          <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${theme.line}` }}>
+            <div className="pd-muted-xs" style={{ marginBottom: 10, fontWeight: 700 }}>
+              Monthly activity ({year})
             </div>
-          )}
+            <div className="pd-month-bars" aria-label="Monthly logged days chart">
+              {MONTHS.map((m, idx) => {
+                const count = activeMonthly[idx] ?? 0;
+                const hPct = count > 0 ? Math.max(8, Math.round((count / maxMonthVal) * 100)) : 4;
+                return (
+                  <div key={m} className="pd-month-bar-col" title={`${m}: ${count} days`}>
+                    <div className="pd-month-bar-track">
+                      <div
+                        className="pd-month-bar-fill"
+                        style={{
+                          height: `${hPct}%`,
+                          background: count > 0 ? layout.accentColor : theme.blank,
+                        }}
+                      />
+                    </div>
+                    <span className="pd-month-bar-lbl">{m[0]}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
     </div>
